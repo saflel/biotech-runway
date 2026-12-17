@@ -14,14 +14,22 @@ import streamlit as st
 st.set_page_config(page_title="Cash Countdown", page_icon="⏳", layout="wide")
 
 # ---------------------------------------------------------------- design
+
+def add_html(code: str):
+    """Add custom HTML/CSS to the page (st.html where available, else markdown)."""
+    if hasattr(st, "html"):
+        st.html(code)
+    else:
+        st.markdown(code, unsafe_allow_html=True)
+
 NAVY, BLUE, LIGHT_BLUE = "#0B2F6B", "#1F5FBF", "#6FA8DC"
 px.defaults.template = "plotly_white"
 px.defaults.color_discrete_sequence = [BLUE, LIGHT_BLUE, NAVY, "#9FC5E8", "#3D85C6"]
 
-st.markdown(f"""
+add_html(f"""
 <style>
 /* overall spacing */
-.block-container {{padding-top: 1.6rem; max-width: 1350px;}}
+.block-container {{padding-top: 3.6rem; max-width: 1350px;}}
 /* header banner */
 .hero {{background: linear-gradient(120deg, {NAVY} 0%, {BLUE} 100%); color: #FFFFFF;
         padding: 28px 34px; border-radius: 16px; margin-bottom: 18px;}}
@@ -47,7 +55,7 @@ h2, h3 {{color: {NAVY} !important; font-weight: 750 !important;}}
 /* sidebar */
 [data-testid="stSidebar"] h2 {{font-size: 1.1rem;}}
 </style>
-""", unsafe_allow_html=True)
+""")
 
 
 @st.cache_data(ttl=3600)  # re-read the data files at most every hour, so weekly updates show up
@@ -78,7 +86,7 @@ SIGNAL_NAMES = {
     "rnd_share_missing": "R&D data missing", "dilution_missing": "Share history missing",
 }
 
-st.markdown(f"""
+add_html(f"""
 <div class="hero">
   <div class="eyebrow">Biotech funding-risk monitor</div>
   <h1>⏳ Cash Countdown</h1>
@@ -86,7 +94,7 @@ st.markdown(f"""
   <div class="meta">Data: SEC EDGAR filings + Yahoo Finance · last update {df['updated_utc'].iloc[0]} UTC ·
   Updated weekly · Educational project, not investment advice</div>
 </div>
-""", unsafe_allow_html=True)
+""")
 
 tab_watch, tab_all, tab_model, tab_method = st.tabs(
     ["📋 Watchlist", "🔎 All US biotechs", "🤖 Model results", "📖 Method"]
