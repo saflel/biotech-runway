@@ -120,7 +120,9 @@ def combine_cash(cash: float, get) -> tuple:
     return current, noncurrent, total
 
 
-OPERATING_CF_TAGS = ["NetCashProvidedByUsedInOperatingActivities"]
+OPERATING_CF_TAGS = ["NetCashProvidedByUsedInOperatingActivities",
+                     # older filings (e.g. Histogenics, now Ocugen) used this name
+                     "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"]
 RND_TAGS = ["ResearchAndDevelopmentExpense"]
 
 

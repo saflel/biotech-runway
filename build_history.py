@@ -193,6 +193,9 @@ def main():
     universe["cik"] = universe["cik"].str.zfill(10)
     today = pd.Timestamp(dt.date.today())
     dates = pd.date_range(FIRST_DATE, today, freq="QE")
+    # plus TODAY, so the current view uses the newest filings (e.g. Q3 reports filed in November)
+    if today not in dates:
+        dates = dates.append(pd.DatetimeIndex([today]))
 
     # Current tickers (for joining share prices later; delisted firms have none).
     try:
