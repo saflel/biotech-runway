@@ -1,0 +1,306 @@
+"""
+fetch_data.py — Step 2 & 3 of the Biotech Cash Runway Monitor.
+
+For every ticker in tickers.csv it:
+  1. finds the company's CIK number (the SEC's ID for each company),
+  2. downloads its financial facts from the free SEC XBRL API,
+  3. computes cash, monthly cash burn and runway (months of cash left),
+  4. adds market data from Yahoo Finance (price, 6-month return, volatility).
+
+Output: data/runway.csv (one row per company) and data/cash_history.csv.
+
+Run it with:   python fetch_data.py
+"""
+
+import os
+import time
+from datetime import datetime, timezone
+
+import numpy as np
+import pandas as pd
+import requests
+
+# The SEC asks every script to identify itself with a name + email.
+#  - On your laptop: put "Your Name your@email.com" in a file called
+#    sec_user_agent.txt next to this script (it is NOT uploaded to GitHub,
+#    so your email stays private, and it survives when you replace this file).
+#  - On GitHub Actions: it comes from the SEC_USER_AGENT secret.
+def _user_agent() -> str:
+    if os.environ.get("SEC_USER_AGENT"):
+        return os.environ["SEC_USER_AGENT"]
+    if os.path.exists("sec_user_agent.txt"):
+        return open("sec_user_agent.txt", encoding="utf-8").read().strip()
+    raise SystemExit("Create a file called sec_user_agent.txt containing: Your Name your@email.com")
+
+
+USER_AGENT = _user_agent()
+HEADERS = {"User-Agent": USER_AGENT}
+
+DATA_DIR = "data"
+FORMS_OK = {"10-Q", "10-K", "10-Q/A", "10-K/A"}
+
+# XBRL "tags" = the names companies use for each number in their filings.
+# Companies don't all use the same tag, so we try several, in order.
+CASH_TAGS = [
+    "CashAndCashEquivalentsAtCarryingValue",
+    "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+    "Cash",
+]
+INVESTMENT_TAGS = [
+    "ShortTermInvestments",
+    "MarketableSecuritiesCurrent",
+    "AvailableForSaleSecuritiesDebtSecuritiesCurrent",
+    "DebtSecuritiesAvailableForSaleExcludingAccruedInterestCurrent",
+    "AvailableForSaleSecuritiesCurrent",
+    "HeldToMaturitySecuritiesCurrent",
+    "DebtSecuritiesHeldToMaturityExcludingAccruedInterestCurrent",
+    "DebtSecuritiesCurrent",  # used by Xencor
+]
+# Bonds maturing in more than a year. They can be sold quickly, so analysts
+# count them in runway. (We don't use "LongTermInvestments": it can include
+# stakes in other companies that are hard to sell.)
+LONG_TERM_INVESTMENT_TAGS = [
+    "AvailableForSaleSecuritiesDebtSecuritiesNoncurrent",
+    "MarketableSecuritiesNoncurrent",
+    "DebtSecuritiesAvailableForSaleExcludingAccruedInterestNoncurrent",
+    "AvailableForSaleSecuritiesNoncurrent",
+    "HeldToMaturitySecuritiesNoncurrent",
+    "DebtSecuritiesHeldToMaturityExcludingAccruedInterestNoncurrent",
+    "DebtSecuritiesNoncurrent",  # used by Xencor
+]
+OPERATING_CF_TAGS = ["NetCashProvidedByUsedInOperatingActivities"]
+RND_TAGS = ["ResearchAndDevelopmentExpense"]
+
+
+# ---------------------------------------------------------------- SEC helpers
+def load_cik_map() -> dict:
+    """Ticker -> 10-digit CIK, from the SEC's public list of all companies."""
+    url = "https://www.sec.gov/files/company_tickers.json"
+    data = requests.get(url, headers=HEADERS, timeout=30).json()
+    return {row["ticker"].upper(): str(row["cik_str"]).zfill(10) for row in data.values()}
+
+
+def get_company_facts(cik: str):
+    """All XBRL facts a company has ever reported (one big JSON)."""
+    url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
+    r = requests.get(url, headers=HEADERS, timeout=30)
+    if r.status_code != 200:
+        return None
+    return r.json()
+
+
+def facts_table(facts: dict, tag: str, taxonomy: str = "us-gaap", unit: str = "USD") -> pd.DataFrame:
+    """Turn one tag of the JSON into a clean table: start, end, val, filed."""
+    try:
+        rows = facts["facts"][taxonomy][tag]["units"][unit]
+    except KeyError:
+        return pd.DataFrame()
+    df = pd.DataFrame(rows)
+    df = df[df["form"].isin(FORMS_OK)].copy()
+    if df.empty:
+        return df
+    df["end"] = pd.to_datetime(df["end"])
+    df["filed"] = pd.to_datetime(df["filed"])
+    if "start" in df.columns:
+        df["start"] = pd.to_datetime(df["start"])
+    # The same period is often repeated in later filings: keep the latest filing.
+    key = ["start", "end"] if "start" in df.columns else ["end"]
+    df = df.sort_values("filed").drop_duplicates(subset=key, keep="last")
+    return df.sort_values("end")
+
+
+def first_available(facts: dict, tags: list, **kw) -> pd.DataFrame:
+    """Try each tag; return the one with the most recent data."""
+    best = pd.DataFrame()
+    for tag in tags:
+        df = facts_table(facts, tag, **kw)
+        if not df.empty and (best.empty or df["end"].max() > best["end"].max()):
+            best = df
+    return best
+
+
+def value_at(df: pd.DataFrame, date) -> float:
+    """Value of an 'instant' fact (e.g. a balance) at an exact date, else 0."""
+    if df.empty:
+        return 0.0
+    match = df[df["end"] == date]
+    return float(match["val"].iloc[-1]) if not match.empty else 0.0
+
+
+def latest_flow_per_month(df: pd.DataFrame):
+    """
+    Cash-flow numbers in 10-Qs are 'year to date' (3, 6 or 9 months),
+    so we take the most recent period and divide by its length in months.
+    Returns (value per month, period end date).
+    """
+    if df.empty or "start" not in df.columns:
+        return np.nan, pd.NaT
+    df = df.dropna(subset=["start"]).copy()
+    df["months"] = (df["end"] - df["start"]).dt.days / 30.44
+    df = df[(df["months"] > 2) & (df["months"] < 13)]
+    if df.empty:
+        return np.nan, pd.NaT
+    last_end = df["end"].max()
+    latest = df[df["end"] == last_end].sort_values("months").iloc[-1]  # longest period
+    return float(latest["val"]) / latest["months"], last_end
+
+
+def trailing_12m_per_month(df: pd.DataFrame):
+    """
+    Better version: the LAST 12 MONTHS of cash flow, divided by 12.
+    This smooths out one-off payments (e.g. a big upfront from a partner).
+
+        last 12 months = last annual report
+                       + this year's year-to-date
+                       - the same year-to-date period last year
+
+    Falls back to latest_flow_per_month() when a piece is missing.
+    """
+    if df.empty or "start" not in df.columns:
+        return np.nan, pd.NaT
+    d = df.dropna(subset=["start"]).copy()
+    d["months"] = (d["end"] - d["start"]).dt.days / 30.44
+    d = d[(d["months"] > 2) & (d["months"] < 13)]
+    if d.empty:
+        return np.nan, pd.NaT
+    last_end = d["end"].max()
+    latest = d[d["end"] == last_end].sort_values("months").iloc[-1]
+    if latest["months"] > 11:  # latest report is already a full year (10-K)
+        return float(latest["val"]) / 12, last_end
+
+    annual = d[(d["months"] > 11) & ((d["end"] - latest["start"]).dt.days.abs() <= 7)]
+    prior = d[
+        ((d["end"] - (latest["end"] - pd.Timedelta(days=365))).dt.days.abs() <= 10)
+        & ((d["months"] - latest["months"]).abs() < 0.5)
+    ]
+    if annual.empty or prior.empty:
+        return latest_flow_per_month(df)
+    ttm = float(annual["val"].iloc[-1]) + float(latest["val"]) - float(prior["val"].iloc[-1])
+    return ttm / 12, last_end
+
+
+def summarise_company(facts: dict) -> dict:
+    """The core finance logic: cash, burn, runway, dilution for one company."""
+    cash_df = first_available(facts, CASH_TAGS)
+    if cash_df.empty:
+        return {}
+    cash_date = cash_df["end"].max()
+    cash = value_at(cash_df, cash_date)
+    investments = value_at(first_available(facts, INVESTMENT_TAGS), cash_date)
+    long_term_inv = value_at(first_available(facts, LONG_TERM_INVESTMENT_TAGS), cash_date)
+    cash_total = cash + investments + long_term_inv
+
+    ocf_per_month, ocf_end = trailing_12m_per_month(first_available(facts, OPERATING_CF_TAGS))
+    rnd_per_month, _ = trailing_12m_per_month(first_available(facts, RND_TAGS))
+    monthly_burn = -ocf_per_month if not np.isnan(ocf_per_month) else np.nan
+
+    if np.isnan(monthly_burn):
+        runway = np.nan
+    elif monthly_burn <= 0:
+        runway = 999.0  # cash-flow positive: not burning cash
+    else:
+        runway = cash_total / monthly_burn
+
+    # Shares outstanding now vs ~1 year ago = how much the company has diluted.
+    shares = facts_table(facts, "EntityCommonStockSharesOutstanding", taxonomy="dei", unit="shares")
+    shares_now, share_growth = np.nan, np.nan
+    if not shares.empty:
+        shares_now = float(shares["val"].iloc[-1])
+        year_ago = shares[shares["end"] <= shares["end"].max() - pd.Timedelta(days=330)]
+        if not year_ago.empty and year_ago["val"].iloc[-1] > 0:
+            share_growth = shares_now / float(year_ago["val"].iloc[-1]) - 1
+
+    return {
+        "company": facts.get("entityName", ""),
+        "cash_date": cash_date.date(),
+        "cash_usd": cash,
+        "investments_usd": investments,
+        "long_term_investments_usd": long_term_inv,
+        "cash_total_usd": cash_total,
+        "monthly_burn_usd": monthly_burn,
+        "monthly_rnd_usd": rnd_per_month,
+        "runway_months": round(runway, 1) if not np.isnan(runway) else runway,
+        # Reports older than ~6 months may mean the company stopped filing
+        # (acquired, delisted, bankrupt) - we flag them in the app.
+        "data_age_days": (pd.Timestamp.now().normalize() - cash_date).days,
+        "shares_outstanding": shares_now,
+        "share_growth_1y": share_growth,
+    }
+
+
+def cash_history(facts: dict) -> pd.DataFrame:
+    """Cash + all marketable investments at every reporting date (for the app's chart)."""
+    cash_df = first_available(facts, CASH_TAGS)
+    if cash_df.empty:
+        return pd.DataFrame()
+    out = cash_df[["end", "val"]].rename(columns={"end": "date", "val": "cash_usd"})
+    for tags in (INVESTMENT_TAGS, LONG_TERM_INVESTMENT_TAGS):
+        inv_df = first_available(facts, tags)
+        if inv_df.empty:
+            continue
+        inv = inv_df[["end", "val"]].rename(columns={"end": "date", "val": "inv"})
+        out = out.merge(inv, on="date", how="left")
+        out["cash_usd"] = out["cash_usd"] + out["inv"].fillna(0)
+        out = out.drop(columns="inv")
+    return out[out["date"] >= out["date"].max() - pd.Timedelta(days=5 * 365)]
+
+
+# ---------------------------------------------------------------- market data
+def market_data(ticker: str) -> dict:
+    """Price, 6-month return and 1-year volatility from Yahoo Finance."""
+    import yfinance as yf
+
+    try:
+        hist = yf.Ticker(ticker).history(period="1y")["Close"].dropna()
+    except Exception:
+        return {}
+    if len(hist) < 130:
+        return {}
+    daily = hist.pct_change().dropna()
+    return {
+        "price": float(hist.iloc[-1]),
+        "return_6m": float(hist.iloc[-1] / hist.iloc[-126] - 1),
+        "volatility_1y": float(daily.std() * np.sqrt(252)),
+    }
+
+
+# ---------------------------------------------------------------- main
+def main():
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tickers = pd.read_csv("tickers.csv")["ticker"].str.upper().str.strip().tolist()
+    cik_map = load_cik_map()
+
+    rows, histories = [], []
+    for i, t in enumerate(tickers, 1):
+        cik = cik_map.get(t)
+        if cik is None:
+            print(f"[{i}/{len(tickers)}] {t}: not found at the SEC (foreign filer?) — skipped")
+            continue
+        facts = get_company_facts(cik)
+        time.sleep(0.15)  # the SEC allows max 10 requests per second
+        if not facts:
+            print(f"[{i}/{len(tickers)}] {t}: no XBRL data — skipped")
+            continue
+        summary = summarise_company(facts)
+        if not summary:
+            print(f"[{i}/{len(tickers)}] {t}: no cash data — skipped")
+            continue
+        summary.update(market_data(t))
+        summary["ticker"] = t
+        rows.append(summary)
+        h = cash_history(facts)
+        h["ticker"] = t
+        histories.append(h)
+        print(f"[{i}/{len(tickers)}] {t}: runway {summary['runway_months']:.1f} months")
+
+    df = pd.DataFrame(rows)
+    df["market_cap_usd"] = df.get("price") * df["shares_outstanding"]
+    df["cash_to_mcap"] = df["cash_total_usd"] / df["market_cap_usd"]
+    df["updated_utc"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
+    df.to_csv(f"{DATA_DIR}/runway.csv", index=False)
+    pd.concat(histories).to_csv(f"{DATA_DIR}/cash_history.csv", index=False)
+    print(f"Saved {len(df)} companies to {DATA_DIR}/runway.csv")
+
+
+if __name__ == "__main__":
+    main()

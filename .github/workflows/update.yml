@@ -1,0 +1,32 @@
+# Re-downloads the data every Monday and commits it to the repo.
+# Streamlit Community Cloud notices the new commit and refreshes the website.
+name: Weekly data update
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"   # every Monday at 06:00 UTC
+  workflow_dispatch:       # adds a "Run workflow" button on GitHub
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - run: python fetch_data.py
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+      - run: python model.py
+      - name: Commit new data
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add data/
+          git diff --staged --quiet || git commit -m "Weekly data update"
+          git push
