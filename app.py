@@ -11,7 +11,7 @@ import streamlit as st
 st.set_page_config(page_title="Biotech Cash Runway Monitor", page_icon="🧪", layout="wide")
 
 
-@st.cache_data
+@st.cache_data(ttl=3600)  # re-read the data files at most every hour, so weekly updates show up
 def load():
     df = pd.read_csv("data/runway_scored.csv")
     hist = pd.read_csv("data/cash_history.csv", parse_dates=["date"])

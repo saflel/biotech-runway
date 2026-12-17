@@ -27,7 +27,7 @@ import requests
 #  - On GitHub Actions: it comes from the SEC_USER_AGENT secret.
 def _user_agent() -> str:
     if os.environ.get("SEC_USER_AGENT"):
-        return os.environ["SEC_USER_AGENT"]
+        return os.environ["SEC_USER_AGENT"].strip()
     if os.path.exists("sec_user_agent.txt"):
         return open("sec_user_agent.txt", encoding="utf-8").read().strip()
     raise SystemExit("Create a file called sec_user_agent.txt containing: Your Name your@email.com")
