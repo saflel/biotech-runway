@@ -13,6 +13,42 @@ import streamlit as st
 
 st.set_page_config(page_title="Cash Countdown", page_icon="⏳", layout="wide")
 
+# ---------------------------------------------------------------- design
+NAVY, BLUE, LIGHT_BLUE = "#0B2F6B", "#1F5FBF", "#6FA8DC"
+px.defaults.template = "plotly_white"
+px.defaults.color_discrete_sequence = [BLUE, LIGHT_BLUE, NAVY, "#9FC5E8", "#3D85C6"]
+
+st.markdown(f"""
+<style>
+/* overall spacing */
+.block-container {{padding-top: 1.6rem; max-width: 1350px;}}
+/* header banner */
+.hero {{background: linear-gradient(120deg, {NAVY} 0%, {BLUE} 100%); color: #FFFFFF;
+        padding: 28px 34px; border-radius: 16px; margin-bottom: 18px;}}
+.hero .eyebrow {{font-size: 0.8rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+                 color: #BFD7F5; margin-bottom: 6px;}}
+.hero h1 {{color: #FFFFFF; font-size: 2.6rem; font-weight: 800; margin: 0 0 6px 0; padding: 0;}}
+.hero .lead {{font-size: 1.15rem; font-weight: 500; color: #E8F0FB; margin: 0 0 12px 0;}}
+.hero .meta {{font-size: 0.85rem; color: #BFD7F5;}}
+/* headings */
+h2, h3 {{color: {NAVY} !important; font-weight: 750 !important;}}
+/* key-number cards */
+[data-testid="stMetric"] {{background: #FFFFFF; border: 1px solid #D6E2F2; border-radius: 14px;
+                           padding: 16px 18px; box-shadow: 0 1px 3px rgba(11,47,107,0.08);}}
+[data-testid="stMetricLabel"] p {{font-size: 0.85rem; font-weight: 600; color: #4A5D7E;}}
+[data-testid="stMetricValue"] {{font-weight: 800; color: {NAVY};}}
+/* tabs */
+.stTabs [data-baseweb="tab-list"] {{gap: 6px;}}
+.stTabs [data-baseweb="tab"] {{font-weight: 600; padding: 8px 16px; border-radius: 10px 10px 0 0;}}
+.stTabs [aria-selected="true"] {{color: {BLUE}; font-weight: 800;}}
+/* tables and charts as white cards */
+[data-testid="stDataFrame"], [data-testid="stPlotlyChart"] {{background: #FFFFFF; border-radius: 14px;
+                           border: 1px solid #D6E2F2; padding: 6px;}}
+/* sidebar */
+[data-testid="stSidebar"] h2 {{font-size: 1.1rem;}}
+</style>
+""", unsafe_allow_html=True)
+
 
 @st.cache_data(ttl=3600)  # re-read the data files at most every hour, so weekly updates show up
 def load():
@@ -42,12 +78,15 @@ SIGNAL_NAMES = {
     "rnd_share_missing": "R&D data missing", "dilution_missing": "Share history missing",
 }
 
-st.title("⏳ Cash Countdown")
-st.caption(
-    "Which US biotechs are about to run out of cash and need to raise money? "
-    f"Data: SEC EDGAR filings + Yahoo Finance · last update {df['updated_utc'].iloc[0]} UTC · "
-    "Educational project, not investment advice."
-)
+st.markdown(f"""
+<div class="hero">
+  <div class="eyebrow">Biotech funding-risk monitor</div>
+  <h1>⏳ Cash Countdown</h1>
+  <div class="lead">Which US biotechs are about to run out of cash and need to raise money?</div>
+  <div class="meta">Data: SEC EDGAR filings + Yahoo Finance · last update {df['updated_utc'].iloc[0]} UTC ·
+  Updated weekly · Educational project, not investment advice</div>
+</div>
+""", unsafe_allow_html=True)
 
 tab_watch, tab_all, tab_model, tab_method = st.tabs(
     ["📋 Watchlist", "🔎 All US biotechs", "🤖 Model results", "📖 Method"]
@@ -75,8 +114,12 @@ with tab_watch:
         hover_data={"company": True, "prob_pct": True, "runway_months": ":.1f"},
         log_x=True,
         labels={"market_cap_usd": "Market cap (USD, log scale)", "runway_capped": "Runway (months, capped at 60)",
-                "prob_pct": "Chance of raising (%)"},
+                "prob_pct": "Chance of raising (%)", "cluster": "Group"},
+        color_discrete_map={"1 - Shortest runway": "#E8743B", "2 - Short runway": BLUE,
+                            "3 - Long runway": LIGHT_BLUE, "4 - Longest runway": NAVY},
+        category_orders={"cluster": ["1 - Shortest runway", "2 - Short runway", "3 - Long runway", "4 - Longest runway"]},
     )
+    fig.update_layout(legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0))
     fig.add_hline(y=12, line_dash="dash", annotation_text="12 months")
     st.plotly_chart(fig, width="stretch")
 
@@ -162,16 +205,19 @@ with tab_model:
             {"Model": "Random forest", "ROC-AUC": res["random_forest"]["test"]["roc_auc"],
              "Balanced accuracy": res["random_forest"]["test"]["balanced_accuracy"]},
         ])
-        st.dataframe(perf, hide_index=True, width="stretch")
+        st.dataframe(perf.round(3), hide_index=True, width="stretch")
         st.caption("ROC-AUC: 0.5 = coin flip, 1 = perfect. Balanced accuracy averages the hit rate on "
                    "companies that raised and on those that did not, so it is not fooled by class imbalance.")
 
         by = pd.DataFrame(res["test_auc_by_year"]).T.reset_index().rename(columns={"index": "Year"})
         by = by.melt(id_vars="Year", var_name="Model", value_name="ROC-AUC")
         by["Model"] = by["Model"].map({"baseline": "Baseline", "lasso": "LASSO", "random_forest": "Random forest"})
-        st.plotly_chart(px.line(by, x="Year", y="ROC-AUC", color="Model", markers=True,
-                                title="Test ROC-AUC by year: the random forest is best every year"),
-                        width="stretch")
+        fig_y = px.line(by, x="Year", y="ROC-AUC", color="Model", markers=True,
+                        title="Test ROC-AUC by year: the random forest is best every year",
+                        color_discrete_map={"Baseline": "#9AA5B8", "LASSO": LIGHT_BLUE, "Random forest": BLUE})
+        fig_y.update_traces(line=dict(width=3))
+        fig_y.update_layout(legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title=None))
+        st.plotly_chart(fig_y, width="stretch")
 
         col1, col2 = st.columns(2)
         if imp is not None:
