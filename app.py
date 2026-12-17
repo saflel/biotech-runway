@@ -18,7 +18,18 @@ st.set_page_config(page_title="Cash Countdown", page_icon="⏳", layout="wide",
 NAVY, BLUE, LIGHT_BLUE = "#0B2F6B", "#1F5FBF", "#6FA8DC"
 PURPLE, LIGHT_PURPLE = "#6A3FB5", "#B79CE8"
 GREY = "#9AA5B8"
-px.defaults.template = "plotly_white"
+import plotly.graph_objects as go
+import plotly.io as pio
+_tpl = go.layout.Template(pio.templates["plotly_white"])
+_tpl.layout.font = dict(size=15, color="#1B2A4A")
+_tpl.layout.title = dict(font=dict(size=20, color="#0B2F6B", weight=800), yref="container", y=0.97, yanchor="top", x=0.01, xanchor="left")
+_tpl.layout.margin = dict(t=110, l=60, r=20, b=60)
+_tpl.layout.xaxis.title = dict(font=dict(size=16))
+_tpl.layout.yaxis.title = dict(font=dict(size=16))
+_tpl.layout.legend = dict(font=dict(size=15))
+_tpl.layout.hoverlabel = dict(font=dict(size=15))
+pio.templates["cashcountdown"] = _tpl
+px.defaults.template = "cashcountdown"
 px.defaults.color_discrete_sequence = [BLUE, PURPLE, LIGHT_BLUE, LIGHT_PURPLE, NAVY]
 
 
@@ -34,35 +45,43 @@ add_html(f"""
 <style>
 /* use the full width of the screen, with comfortable margins */
 .block-container {{padding: 3.6rem 2.5rem 3rem 2.5rem; max-width: 1700px;}}
+/* larger, stronger body text everywhere */
+html, body, [data-testid="stAppViewContainer"] {{font-size: 18px;}}
+[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {{font-size: 1.12rem; line-height: 1.6; color: #1B2A4A;}}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {{font-size: 1.0rem !important; font-weight: 500; color: #4A5D7E !important;}}
+[data-testid="stWidgetLabel"] p {{font-size: 1.05rem !important; font-weight: 700 !important; color: {NAVY} !important;}}
+[data-testid="stExpander"] summary p {{font-size: 1.2rem !important; font-weight: 800 !important; color: {NAVY} !important;}}
 /* header banner */
-.hero {{background: linear-gradient(120deg, {NAVY} 0%, {BLUE} 55%, {PURPLE} 100%); color: #FFFFFF;
-        padding: 30px 38px; border-radius: 18px; margin-bottom: 8px;}}
-.hero .eyebrow {{font-size: 0.8rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
-                 color: #C9D9F5; margin-bottom: 6px;}}
-.hero h1 {{color: #FFFFFF; font-size: 2.7rem; font-weight: 800; margin: 0 0 6px 0; padding: 0;}}
-.hero .lead {{font-size: 1.18rem; font-weight: 500; color: #EEF2FB; margin: 0 0 14px 0;}}
-.hero .meta {{font-size: 0.86rem; color: #C9D9F5;}}
+.hero {{background: {BLUE}; color: #FFFFFF;
+        padding: 38px 46px; border-radius: 18px; margin-bottom: 10px;}}
+.hero .eyebrow {{font-size: 0.95rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase;
+                 color: #C9D9F5; margin-bottom: 8px;}}
+.hero h1 {{color: #FFFFFF; font-size: 3.6rem; font-weight: 900; margin: 0 0 8px 0; padding: 0; line-height: 1.1;}}
+.hero .lead {{font-size: 1.55rem; font-weight: 600; color: #FFFFFF; margin: 0 0 16px 0;}}
+.hero .meta {{font-size: 1.0rem; font-weight: 500; color: #D6E2F8;}}
 /* headings */
-h2, h3 {{color: {NAVY} !important; font-weight: 750 !important;}}
-h4 {{color: {NAVY} !important; font-weight: 700 !important;}}
+h2 {{color: {NAVY} !important; font-weight: 850 !important; font-size: 2.1rem !important;}}
+h3 {{color: {NAVY} !important; font-weight: 800 !important; font-size: 1.7rem !important;}}
+h4 {{color: {NAVY} !important; font-weight: 800 !important; font-size: 1.35rem !important;}}
 /* key-number cards */
 [data-testid="stMetric"] {{background: #FFFFFF; border: 1px solid #D9E1F0; border-radius: 14px;
-                           padding: 16px 20px; box-shadow: 0 1px 3px rgba(11,47,107,0.07);}}
-[data-testid="stMetricLabel"] p {{font-size: 0.85rem; font-weight: 600; color: #4A5D7E;}}
-[data-testid="stMetricValue"] {{font-weight: 800; color: {NAVY};}}
+                           padding: 20px 24px; box-shadow: 0 1px 3px rgba(11,47,107,0.07);}}
+[data-testid="stMetricLabel"] p {{font-size: 1.05rem !important; font-weight: 700 !important; color: #4A5D7E !important;}}
+[data-testid="stMetricValue"], [data-testid="stMetricValue"] div, [data-testid="stMetricValue"] p {{font-weight: 900 !important; color: {NAVY} !important; font-size: 2.6rem !important; line-height: 1.2;}}
 /* tabs */
-.stTabs [data-baseweb="tab-list"] {{gap: 8px; border-bottom: 1px solid #D9E1F0;}}
-.stTabs [data-baseweb="tab"] {{font-weight: 650; font-size: 1.02rem; padding: 10px 18px;}}
-.stTabs [aria-selected="true"] {{color: {PURPLE}; font-weight: 800;}}
+.stTabs [data-baseweb="tab-list"] {{gap: 10px; border-bottom: 1px solid #D9E1F0;}}
+.stTabs [data-baseweb="tab"] {{padding: 12px 22px;}}
+.stTabs [data-baseweb="tab"] p {{font-weight: 700; font-size: 1.25rem !important;}}
+.stTabs [aria-selected="true"] p {{color: {PURPLE}; font-weight: 900;}}
 /* tables and charts as white cards */
 [data-testid="stDataFrame"], [data-testid="stPlotlyChart"] {{background: #FFFFFF; border-radius: 14px;
                            border: 1px solid #D9E1F0; padding: 6px;}}
 /* explanation boxes */
-.note {{background: #FFFFFF; border: 1px solid #D9E1F0; border-radius: 14px; padding: 18px 22px;
-        color: #24324F; line-height: 1.55;}}
-.note b {{color: {NAVY};}}
-.pill {{display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700;
-        background: #EEE8FA; color: {PURPLE}; margin-right: 6px;}}
+.note {{background: #FFFFFF; border: 1px solid #D9E1F0; border-radius: 14px; padding: 22px 26px;
+        color: #1B2A4A; line-height: 1.6; font-size: 1.15rem;}}
+.note b {{color: {NAVY}; font-weight: 800;}}
+.pill {{display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 0.95rem; font-weight: 800;
+        background: #EEE8FA; color: {PURPLE}; margin: 4px 6px 0 0;}}
 .section-gap {{height: 10px;}}
 </style>
 """)
@@ -166,7 +185,7 @@ def company_detail(cik, name, ticker, prob=None, market=None):
         if not ch.empty:
             st.plotly_chart(px.line(ch, x="date", y="cash_usd", markers=True,
                                     labels={"cash_usd": "Cash + investments (USD)", "date": ""},
-                                    title="Cash over the last 5 years"), width="stretch")
+                                    title="Cash over the last 5 years"), width="stretch", theme=None)
         st.caption("This company is outside the model's SEC universe (different industry code), "
                    "so no quarterly history or probability is available.")
         return
@@ -176,15 +195,15 @@ def company_detail(cik, name, ticker, prob=None, market=None):
     c1, c2, c3 = st.columns(3)
     c1.plotly_chart(px.area(q, x="cash_date", y="cash_total_usd", title="Cash + investments",
                             labels={"cash_total_usd": "USD", "cash_date": ""},
-                            color_discrete_sequence=[BLUE]), width="stretch")
+                            color_discrete_sequence=[BLUE]), width="stretch", theme=None)
     f = px.line(q, x="cash_date", y="runway_plot", markers=True, title="Months of cash left (capped at 60)",
                 labels={"runway_plot": "Months", "cash_date": ""}, color_discrete_sequence=[PURPLE])
     f.add_hline(y=12, line_dash="dash", line_color=GREY, annotation_text="12 months")
-    c2.plotly_chart(f, width="stretch")
+    c2.plotly_chart(f, width="stretch", theme=None)
     c3.plotly_chart(px.line(q, x="cash_date", y="shares_outstanding", markers=True,
                             title="Shares outstanding (jumps = new shares issued)",
                             labels={"shares_outstanding": "Shares", "cash_date": ""},
-                            color_discrete_sequence=[NAVY]), width="stretch")
+                            color_discrete_sequence=[NAVY]), width="stretch", theme=None)
     raises = h[h["raised_6m"] == 1]
     st.caption(f"Quarterly SEC data from {q['cash_date'].min():%b %Y} to {q['cash_date'].max():%b %Y}. "
                f"In {len(raises)} of {h['raised_6m'].notna().sum()} past quarters, the share count rose more "
@@ -231,7 +250,7 @@ moves, and the model's <b>chance of raising money</b> in the next 6 months.<br><
 company, bigger dot = more cash. Dots below the dashed line have under a year of cash left.
 </div>""", unsafe_allow_html=True)
         with right:
-            st.markdown("**The four groups** (K-Means clustering, numbered from 1 = highest average risk)")
+            st.markdown("#### The four groups\nK-Means clustering, numbered from 1 = highest average risk")
             prof = df.groupby("cluster").agg(n=("ticker", "size"), months=("runway_capped", "median"),
                                              dil=("share_growth_1y", "median"), ret=("return_6m", "median"))
             colours = dict(zip(sorted(df["cluster"].unique()), [PURPLE, LIGHT_PURPLE, LIGHT_BLUE, BLUE]))
@@ -240,7 +259,8 @@ company, bigger dot = more cash. Dots below the dashed line have under a year of
                 months = "60+" if r["months"] >= 60 else f"{r['months']:.0f}"
                 ret = "n/a" if pd.isna(r["ret"]) else f"{r['ret']:+.0%}"
                 gcols[k % 2].markdown(f"""<div class="note" style="border-top: 5px solid {colours[g]}; margin-bottom: 12px;">
-<b>{g}</b> · {int(r['n'])} companies<br>
+<div style="font-size:1.3rem;font-weight:850;color:#0B2F6B;line-height:1.3">{g}</div>
+<div style="font-size:1rem;font-weight:700;color:#6A3FB5;margin:2px 0 8px 0">{int(r['n'])} companies</div>
 <span style="color:#4A5D7E">{group_meaning(g)}</span><br>
 <span class="pill">{months} months of cash</span><span class="pill">shares {r['dil']:+.0%} (1y)</span><span class="pill">price {ret} (6m)</span>
 </div>""", unsafe_allow_html=True)
@@ -264,7 +284,7 @@ company, bigger dot = more cash. Dots below the dashed line have under a year of
         fig = px.scatter(
             view, x="market_cap_usd", y="runway_capped", color="cluster", size="cash_total_usd",
             hover_name="ticker", hover_data={"company": True, "prob_pct": True, "runway_months": ":.1f"},
-            log_x=True, height=470,
+            log_x=True, height=540,
             labels={"market_cap_usd": "Market cap (USD, log scale)", "runway_capped": "Months of cash (capped at 60)",
                     "prob_pct": "Chance of raising (%)", "cluster": "Group"},
             # Groups are numbered from 1 = riskiest: purples for the riskier groups, blues for the safer ones.
@@ -275,11 +295,11 @@ company, bigger dot = more cash. Dots below the dashed line have under a year of
         fig.add_hline(y=12, line_dash="dash", line_color=GREY, annotation_text="12 months")
         fig.update_layout(legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title=None),
                           margin=dict(t=90))
-        st.plotly_chart(fig, width="stretch")
+        st.plotly_chart(fig, width="stretch", theme=None)
     with top_col:
         top = view.dropna(subset=["prob_pct"]).sort_values("prob_pct", ascending=False).head(10)
         st.markdown("**Top 10: most likely to raise in 6 months**")
-        st.dataframe(top[["ticker", "company", "prob_pct"]], hide_index=True, width="stretch", height=430,
+        st.dataframe(top[["ticker", "company", "prob_pct"]], hide_index=True, width="stretch", height=480,
                      column_config={"ticker": "Ticker", "company": "Company",
                                     "prob_pct": st.column_config.ProgressColumn("Chance", min_value=0,
                                                                                 max_value=100, format="%d%%")})
@@ -339,11 +359,11 @@ with tab_all:
         g1.plotly_chart(px.histogram(p, x="prob_pct", nbins=20, title="How likely are companies to raise money?",
                                      labels={"prob_pct": "Chance of raising in 6 months (%)"},
                                      color_discrete_sequence=[PURPLE], height=330).update_layout(yaxis_title="Companies"),
-                    width="stretch")
+                    width="stretch", theme=None)
         g2.plotly_chart(px.histogram(p.assign(rw=p["runway_months"].clip(upper=60)), x="rw", nbins=20,
                                      title="Months of cash left (60 = 5 years or more)",
                                      labels={"rw": "Months of cash"}, color_discrete_sequence=[BLUE], height=330).update_layout(yaxis_title="Companies"),
-                        width="stretch")
+                        width="stretch", theme=None)
 
         s1, s2, s3 = st.columns([2, 1, 1])
         search = s1.text_input("Search by company name or ticker")
@@ -410,7 +430,7 @@ In the test period, <b>{sp['raise_rate_test']:.0%}</b> of company-quarters were 
                         color_discrete_map={"Baseline": GREY, "LASSO": LIGHT_BLUE, "Random forest": PURPLE})
         fig_y.update_traces(line=dict(width=3))
         fig_y.update_layout(legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title=None))
-        st.plotly_chart(fig_y, width="stretch")
+        st.plotly_chart(fig_y, width="stretch", theme=None)
 
         col1, col2 = st.columns(2)
         if imp is not None:
@@ -420,7 +440,7 @@ In the test period, <b>{sp['raise_rate_test']:.0%}</b> of company-quarters were 
             col1.plotly_chart(px.bar(f, x="auc_drop", y="Signal", orientation="h", height=380,
                                      labels={"auc_drop": "Drop in AUC when shuffled"},
                                      title="What drives the random forest (permutation importance)",
-                                     color_discrete_sequence=[PURPLE]), width="stretch")
+                                     color_discrete_sequence=[PURPLE]), width="stretch", theme=None)
         if coef is not None:
             c = coef.copy()
             c["Signal"] = c["signal"].map(SIGNAL_NAMES)
@@ -428,7 +448,7 @@ In the test period, <b>{sp['raise_rate_test']:.0%}</b> of company-quarters were 
             col2.plotly_chart(px.bar(c, x="coefficient", y="Signal", orientation="h", height=380,
                                      labels={"coefficient": "LASSO coefficient (+ = more likely to raise)"},
                                      title="LASSO: direction of each signal",
-                                     color_discrete_sequence=[BLUE]), width="stretch")
+                                     color_discrete_sequence=[BLUE]), width="stretch", theme=None)
 
 # =====================================================================  METHOD
 with tab_method:
