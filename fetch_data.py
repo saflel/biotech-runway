@@ -101,7 +101,7 @@ HTM_TOTAL_TAGS = ["HeldToMaturitySecurities",
 CASH_PLUS_SHORT_TERM_TAGS = ["CashCashEquivalentsAndShortTermInvestments"]
 TAG_GROUPS = {"current": INVESTMENT_TAGS, "noncurrent": LONG_TERM_INVESTMENT_TAGS,
               "total": TOTAL_SECURITIES_TAGS, "afs": AFS_TOTAL_TAGS, "htm": HTM_TOTAL_TAGS,
-              "cash_sti": CASH_PLUS_SHORT_TERM_TAGS}
+              "cash_sti": CASH_PLUS_SHORT_TERM_TAGS, "assets": ["Assets"]}
 
 
 def combine_cash(cash: float, get) -> tuple:
@@ -109,15 +109,28 @@ def combine_cash(cash: float, get) -> tuple:
     get(group) returns that tag group's value at the date (0 if not reported).
     Returns (current investments, non-current investments, total cash + investments)."""
     current, noncurrent = get("current"), get("noncurrent")
-    totals = max(get("total"), get("afs") + get("htm"))
-    if totals > current + noncurrent:          # only a total was reported
-        current = totals - noncurrent
     total = cash + current + noncurrent
-    combined = get("cash_sti")                 # check: "cash + short-term investments" line
-    if combined > total:
-        current += combined - total
-        total = combined
-    return current, noncurrent, total
+    cash_sti = get("cash_sti")
+    if cash_sti > 0:
+        # The company reports "cash + short-term investments" itself: use it.
+        total = max(total, cash_sti + noncurrent)
+    elif current + noncurrent == 0:
+        # No current / non-current split at all: the company may only report a TOTAL
+        # of its securities (e.g. Relay, Aura, uniQure). We only use such totals here,
+        # because they often also include cash equivalents (money-market funds), which
+        # would otherwise be counted twice.
+        totals = max(get("total"), get("afs") + get("htm"))
+        if totals > 0:
+            total = cash + totals
+            assets = get("assets")
+            if assets > 0 and total > assets:   # impossible: the total includes the cash
+                total = max(cash, totals)
+    # Safety net: cash + investments can never exceed the company's total assets
+    # (this also catches filings with a units mistake).
+    assets = get("assets")
+    if assets > 0:
+        total = min(total, assets)
+    return max(total - cash - noncurrent, 0.0), noncurrent, total
 
 
 OPERATING_CF_TAGS = ["NetCashProvidedByUsedInOperatingActivities",
