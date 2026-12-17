@@ -113,8 +113,7 @@ def company_rows(facts: dict, dates) -> list:
     cash = raw_table(facts, fd.CASH_TAGS)
     if cash.empty:
         return []
-    inv = raw_table(facts, fd.INVESTMENT_TAGS)
-    lt_inv = raw_table(facts, fd.LONG_TERM_INVESTMENT_TAGS)
+    inv_tables = {g: raw_table(facts, tags) for g, tags in fd.TAG_GROUPS.items()}
     ocf = raw_table(facts, fd.OPERATING_CF_TAGS)
     rnd = raw_table(facts, fd.RND_TAGS)
     shares = raw_table(facts, ["EntityCommonStockSharesOutstanding"], taxonomy="dei", unit="shares")
@@ -131,8 +130,8 @@ def company_rows(facts: dict, dates) -> list:
         age = (t - cash_date).days
         if age > MAX_DATA_AGE_DAYS:
             continue
-        cash_total = (value_on(c, cash_date) + value_on(as_of(inv, t), cash_date)
-                      + value_on(as_of(lt_inv, t), cash_date))
+        _, _, cash_total = fd.combine_cash(
+            value_on(c, cash_date), lambda g: value_on(as_of(inv_tables[g], t), cash_date))
 
         o = as_of(ocf, t)
         ocf_pm, _ = fd.trailing_12m_per_month(o) if not o.empty else (np.nan, None)

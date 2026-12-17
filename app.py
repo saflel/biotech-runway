@@ -80,6 +80,7 @@ h4 {{color: {NAVY} !important; font-weight: 800 !important; font-size: 1.35rem !
 .note {{background: #FFFFFF; border: 1px solid #D9E1F0; border-radius: 14px; padding: 22px 26px;
         color: #1B2A4A; line-height: 1.6; font-size: 1.15rem;}}
 .note b {{color: {NAVY}; font-weight: 800;}}
+[class*="st-key-detail_metrics"] [data-testid="stMetricValue"] p {{font-size: 1.9rem !important;}}
 .pill {{display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 0.95rem; font-weight: 800;
         background: #EEE8FA; color: {PURPLE}; margin: 4px 6px 0 0;}}
 .section-gap {{height: 10px;}}
@@ -159,26 +160,29 @@ def group_meaning(name: str) -> str:
 
 
 # ---------------------------------------------------------------- company detail panel
+_DETAIL_N = 0
 def company_detail(cik, name, ticker, prob=None, market=None):
     """Detail panel for one company, from the quarterly SEC history (all ~645 companies)."""
     st.markdown(f"#### {name}" + (f"  ·  {ticker}" if isinstance(ticker, str) and ticker else ""))
     h = hist[hist["cik"] == cik].sort_values("date") if (hist is not None and cik) else pd.DataFrame()
     last = h.iloc[-1] if not h.empty else None
 
-    cols = st.columns(5)
+    global _DETAIL_N
+    _DETAIL_N += 1
+    cols = st.container(key=f"detail_metrics_{_DETAIL_N}").columns(5)
     if last is not None:
         cols[0].metric("Cash + investments", money(last["cash_total_usd"]))
         cols[1].metric("Monthly burn", money(last["monthly_burn_usd"]) if last["monthly_burn_usd"] > 0 else "None (cash-flow positive)")
         cols[2].metric("Months of cash left", runway_text(last["runway_months"]))
-        cols[3].metric("Share count change (1 year)",
+        cols[3].metric("Shares change (1y)",
                        "n/a" if pd.isna(last["share_growth_1y"]) else f"{last['share_growth_1y']:+.0%}")
     elif market is not None:
         cols[0].metric("Cash + investments", money(market["cash_total_usd"]))
         cols[1].metric("Monthly burn", money(market["monthly_burn_usd"]))
         cols[2].metric("Months of cash left", market["runway_label"])
-        cols[3].metric("Share count change (1 year)",
+        cols[3].metric("Shares change (1y)",
                        "n/a" if pd.isna(market["share_growth_1y"]) else f"{market['share_growth_1y']:+.0%}")
-    cols[4].metric("Chance of raising (6 months)", "n/a" if prob is None or pd.isna(prob) else f"{prob:.0f}%")
+    cols[4].metric("Chance of raising (6m)", "n/a" if prob is None or pd.isna(prob) else f"{prob:.0f}%")
 
     if h.empty:
         ch = cash_hist[cash_hist["ticker"] == ticker]
@@ -195,19 +199,29 @@ def company_detail(cik, name, ticker, prob=None, market=None):
     c1, c2, c3 = st.columns(3)
     c1.plotly_chart(px.area(q, x="cash_date", y="cash_total_usd", title="Cash + investments",
                             labels={"cash_total_usd": "USD", "cash_date": ""},
-                            color_discrete_sequence=[BLUE]), width="stretch", theme=None)
+                            color_discrete_sequence=[BLUE]).update_layout(margin=dict(t=60)), width="stretch", theme=None)
     f = px.line(q, x="cash_date", y="runway_plot", markers=True, title="Months of cash left (capped at 60)",
                 labels={"runway_plot": "Months", "cash_date": ""}, color_discrete_sequence=[PURPLE])
     f.add_hline(y=12, line_dash="dash", line_color=GREY, annotation_text="12 months")
-    c2.plotly_chart(f, width="stretch", theme=None)
+    c2.plotly_chart(f.update_layout(margin=dict(t=60)), width="stretch", theme=None)
     c3.plotly_chart(px.line(q, x="cash_date", y="shares_outstanding", markers=True,
-                            title="Shares outstanding (jumps = new shares issued)",
+                            title="Shares outstanding",
                             labels={"shares_outstanding": "Shares", "cash_date": ""},
-                            color_discrete_sequence=[NAVY]), width="stretch", theme=None)
+                            color_discrete_sequence=[NAVY]).update_layout(margin=dict(t=60)), width="stretch", theme=None)
     raises = h[h["raised_6m"] == 1]
-    st.caption(f"Quarterly SEC data from {q['cash_date'].min():%b %Y} to {q['cash_date'].max():%b %Y}. "
-               f"In {len(raises)} of {h['raised_6m'].notna().sum()} past quarters, the share count rose more "
-               "than 10% within the following 6 months.")
+    text = (f"Quarterly SEC data from {q['cash_date'].min():%b %Y} to {q['cash_date'].max():%b %Y}. "
+            f"In {len(raises)} of {h['raised_6m'].notna().sum()} past quarters, the share count rose more "
+            "than 10% within the following 6 months. Months of cash are capped at 60; a company that is "
+            "cash-flow positive (e.g. after a big partner payment) is shown at 60. "
+            "A jump up in shares = new shares issued.")
+    sh = q["shares_outstanding"].dropna()
+    drops = sh[(sh / sh.shift(1)) < 0.5]
+    if not drops.empty:
+        text += (f" The sharp fall in shares around {q.loc[drops.index, 'cash_date'].min():%b %Y} "
+                 "is a reverse stock split (many old shares merged into one new share), not a buyback. Big "
+                 "changes in the charts can also come from a merger: when a private company merges into a listed "
+                 "one, the SEC history before the merger belongs to the old listed company.")
+    st.caption(text)
 
 
 def selected_row(event):
@@ -449,7 +463,7 @@ In the test period, <b>{sp['raise_rate_test']:.0%}</b> of company-quarters were 
             col2.plotly_chart(px.bar(c, x="coefficient", y="Signal", orientation="h", height=380,
                                      labels={"coefficient": "LASSO coefficient (+ = more likely to raise)"},
                                      title="LASSO: direction of each signal",
-                                     color_discrete_sequence=[BLUE]), width="stretch", theme=None)
+                                     color_discrete_sequence=[BLUE]).update_layout(margin=dict(t=60)), width="stretch", theme=None)
 
 # =====================================================================  METHOD
 with tab_method:

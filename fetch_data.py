@@ -89,6 +89,37 @@ LONG_TERM_INVESTMENT_TAGS = [
     "DebtSecuritiesHeldToMaturityExcludingAccruedInterestNoncurrent",
     "DebtSecuritiesNoncurrent",  # used by Xencor
 ]
+# Some companies don't split their securities into current / non-current:
+# they only report one TOTAL. We read those totals too (e.g. Relay, Monte Rosa,
+# Aura, uniQure), and a combined "cash + short-term investments" line as a check.
+TOTAL_SECURITIES_TAGS = ["MarketableSecurities"]
+AFS_TOTAL_TAGS = ["AvailableForSaleSecuritiesDebtSecurities",
+                  "DebtSecuritiesAvailableForSaleExcludingAccruedInterest"]
+HTM_TOTAL_TAGS = ["HeldToMaturitySecurities",
+                  "DebtSecuritiesHeldToMaturityAmortizedCostAfterAllowanceForCreditLoss",
+                  "DebtSecuritiesHeldToMaturityExcludingAccruedInterestAfterAllowanceForCreditLoss"]
+CASH_PLUS_SHORT_TERM_TAGS = ["CashCashEquivalentsAndShortTermInvestments"]
+TAG_GROUPS = {"current": INVESTMENT_TAGS, "noncurrent": LONG_TERM_INVESTMENT_TAGS,
+              "total": TOTAL_SECURITIES_TAGS, "afs": AFS_TOTAL_TAGS, "htm": HTM_TOTAL_TAGS,
+              "cash_sti": CASH_PLUS_SHORT_TERM_TAGS}
+
+
+def combine_cash(cash: float, get) -> tuple:
+    """Cash + investments at one balance-sheet date, robust to how a company tags them.
+    get(group) returns that tag group's value at the date (0 if not reported).
+    Returns (current investments, non-current investments, total cash + investments)."""
+    current, noncurrent = get("current"), get("noncurrent")
+    totals = max(get("total"), get("afs") + get("htm"))
+    if totals > current + noncurrent:          # only a total was reported
+        current = totals - noncurrent
+    total = cash + current + noncurrent
+    combined = get("cash_sti")                 # check: "cash + short-term investments" line
+    if combined > total:
+        current += combined - total
+        total = combined
+    return current, noncurrent, total
+
+
 OPERATING_CF_TAGS = ["NetCashProvidedByUsedInOperatingActivities"]
 RND_TAGS = ["ResearchAndDevelopmentExpense"]
 
@@ -207,9 +238,8 @@ def summarise_company(facts: dict) -> dict:
         return {}
     cash_date = cash_df["end"].max()
     cash = value_at(cash_df, cash_date)
-    investments = value_at(first_available(facts, INVESTMENT_TAGS), cash_date)
-    long_term_inv = value_at(first_available(facts, LONG_TERM_INVESTMENT_TAGS), cash_date)
-    cash_total = cash + investments + long_term_inv
+    investments, long_term_inv, cash_total = combine_cash(
+        cash, lambda g: value_at(first_available(facts, TAG_GROUPS[g]), cash_date))
 
     ocf_per_month, ocf_end = trailing_12m_per_month(first_available(facts, OPERATING_CF_TAGS))
     rnd_per_month, _ = trailing_12m_per_month(first_available(facts, RND_TAGS))
@@ -255,14 +285,9 @@ def cash_history(facts: dict) -> pd.DataFrame:
     if cash_df.empty:
         return pd.DataFrame()
     out = cash_df[["end", "val"]].rename(columns={"end": "date", "val": "cash_usd"})
-    for tags in (INVESTMENT_TAGS, LONG_TERM_INVESTMENT_TAGS):
-        inv_df = first_available(facts, tags)
-        if inv_df.empty:
-            continue
-        inv = inv_df[["end", "val"]].rename(columns={"end": "date", "val": "inv"})
-        out = out.merge(inv, on="date", how="left")
-        out["cash_usd"] = out["cash_usd"] + out["inv"].fillna(0)
-        out = out.drop(columns="inv")
+    tables = {g: first_available(facts, tags) for g, tags in TAG_GROUPS.items()}
+    out["cash_usd"] = [combine_cash(c, lambda g: value_at(tables[g], d))[2]
+                       for d, c in zip(out["date"], out["cash_usd"])]
     return out[out["date"] >= out["date"].max() - pd.Timedelta(days=5 * 365)]
 
 
