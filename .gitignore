@@ -2,3 +2,4 @@ __pycache__/
 .venv/
 *.pyc
 sec_user_agent.txt
+data/raw/

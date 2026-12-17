@@ -1,0 +1,62 @@
+{
+  "split": {
+    "train": "2015-03 to 2021-06-30",
+    "validation": "2022-01-01 to 2022-06-30",
+    "test": "2023-01-01 to 2026-03-31",
+    "rows": {
+      "train": 14523,
+      "validation": 1488,
+      "test": 8316
+    },
+    "raise_rate_test": 0.3123
+  },
+  "baseline": {
+    "validation": {
+      "roc_auc": 0.6861,
+      "balanced_accuracy": 0.6541
+    },
+    "test": {
+      "roc_auc": 0.6828,
+      "balanced_accuracy": 0.633
+    }
+  },
+  "lasso": {
+    "chosen_C": 1.0,
+    "validation_auc": 0.6797,
+    "test": {
+      "roc_auc": 0.676,
+      "balanced_accuracy": 0.6381
+    }
+  },
+  "random_forest": {
+    "chosen_depth": 8,
+    "chosen_min_leaf": 100,
+    "validation_auc": 0.6994,
+    "test": {
+      "roc_auc": 0.717,
+      "balanced_accuracy": 0.6554
+    }
+  },
+  "test_auc_by_year": {
+    "2023": {
+      "baseline": 0.6475,
+      "lasso": 0.6329,
+      "random_forest": 0.6804
+    },
+    "2024": {
+      "baseline": 0.6869,
+      "lasso": 0.6774,
+      "random_forest": 0.7148
+    },
+    "2025": {
+      "baseline": 0.7125,
+      "lasso": 0.7137,
+      "random_forest": 0.7507
+    },
+    "2026": {
+      "baseline": 0.695,
+      "lasso": 0.6972,
+      "random_forest": 0.7458
+    }
+  }
+}

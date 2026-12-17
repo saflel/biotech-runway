@@ -36,6 +36,27 @@ def _user_agent() -> str:
 USER_AGENT = _user_agent()
 HEADERS = {"User-Agent": USER_AGENT}
 
+
+# One shared connection, with automatic retries when the connection drops
+# (SSL "EOF" errors, timeouts) or the SEC says "too many requests".
+_session = requests.Session()
+
+
+def sec_get(url: str, tries: int = 6):
+    """GET a URL politely: identifies itself, waits between calls, retries on errors."""
+    for attempt in range(tries):
+        try:
+            r = _session.get(url, headers=HEADERS, timeout=60)
+            time.sleep(0.12)  # max ~8 requests per second (SEC limit is 10)
+            if r.status_code in (429, 500, 502, 503, 504):
+                raise requests.exceptions.HTTPError(f"SEC busy ({r.status_code})")
+            return r
+        except requests.exceptions.RequestException as e:
+            wait = 2 ** attempt
+            print(f"    connection problem ({type(e).__name__}), retrying in {wait}s...")
+            time.sleep(wait)
+    raise SystemExit(f"Could not reach {url} after {tries} tries. Check your internet connection and run again.")
+
 DATA_DIR = "data"
 FORMS_OK = {"10-Q", "10-K", "10-Q/A", "10-K/A"}
 
@@ -76,14 +97,14 @@ RND_TAGS = ["ResearchAndDevelopmentExpense"]
 def load_cik_map() -> dict:
     """Ticker -> 10-digit CIK, from the SEC's public list of all companies."""
     url = "https://www.sec.gov/files/company_tickers.json"
-    data = requests.get(url, headers=HEADERS, timeout=30).json()
+    data = sec_get(url).json()
     return {row["ticker"].upper(): str(row["cik_str"]).zfill(10) for row in data.values()}
 
 
 def get_company_facts(cik: str):
     """All XBRL facts a company has ever reported (one big JSON)."""
     url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
-    r = requests.get(url, headers=HEADERS, timeout=30)
+    r = sec_get(url)
     if r.status_code != 200:
         return None
     return r.json()
@@ -294,7 +315,13 @@ def main():
         print(f"[{i}/{len(tickers)}] {t}: runway {summary['runway_months']:.1f} months")
 
     df = pd.DataFrame(rows)
-    df["market_cap_usd"] = df.get("price") * df["shares_outstanding"]
+    # If Yahoo Finance failed for every company, these columns are missing: add them empty.
+    for col in ("price", "return_6m", "volatility_1y"):
+        if col not in df.columns:
+            df[col] = np.nan
+    if df["price"].isna().all():
+        print("WARNING: no share prices from Yahoo Finance. Try: pip install --upgrade yfinance")
+    df["market_cap_usd"] = df["price"] * df["shares_outstanding"]
     df["cash_to_mcap"] = df["cash_total_usd"] / df["market_cap_usd"]
     df["updated_utc"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
     df.to_csv(f"{DATA_DIR}/runway.csv", index=False)

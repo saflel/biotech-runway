@@ -52,7 +52,10 @@ def risk_score(df: pd.DataFrame) -> pd.Series:
 
 
 def run_clustering(df: pd.DataFrame) -> pd.DataFrame:
-    X = df[FEATURES].fillna(df[FEATURES].median())
+    feats = [f for f in FEATURES if df[f].notna().any()]  # e.g. no prices -> skip market features
+    if len(feats) < len(FEATURES):
+        print("Skipping empty features:", sorted(set(FEATURES) - set(feats)))
+    X = df[feats].fillna(df[feats].median())
     X_scaled = StandardScaler().fit_transform(X)
 
     # Print silhouette scores for k = 2..6 — a good table for your report.
