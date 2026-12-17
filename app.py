@@ -59,8 +59,17 @@ h2, h3 {{color: {NAVY} !important; font-weight: 750 !important;}}
 """)
 
 
-@st.cache_data(ttl=3600)  # re-read the data files at most every hour, so weekly updates show up
-def load():
+DATA_FILES = ["data/runway_scored.csv", "data/cash_history.csv", "data/predictions.csv",
+              "results/model_results.json", "results/importance.csv", "results/lasso_coefficients.csv"]
+
+
+def files_version():
+    """Last-modified time of each data file: changes as soon as new data arrives."""
+    return tuple(os.path.getmtime(f) if os.path.exists(f) else 0 for f in DATA_FILES)
+
+
+@st.cache_data(ttl=3600)  # reloads when the data files change (version below), and at least hourly
+def load(version):
     df = pd.read_csv("data/runway_scored.csv")
     hist = pd.read_csv("data/cash_history.csv", parse_dates=["date"])
     pred = pd.read_csv("data/predictions.csv", dtype={"cik": str}) if os.path.exists("data/predictions.csv") else None
@@ -70,7 +79,7 @@ def load():
     return df, hist, pred, res, imp, coef
 
 
-df, hist, pred, res, imp, coef = load()
+df, hist, pred, res, imp, coef = load(files_version())
 
 # Model probability (random forest) for the companies on the dashboard
 if pred is not None:
