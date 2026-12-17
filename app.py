@@ -44,7 +44,7 @@ def add_html(code: str):
 add_html(f"""
 <style>
 /* use the full width of the screen, with comfortable margins */
-.block-container {{padding: 3.6rem 2.5rem 3rem 2.5rem; max-width: 1700px;}}
+.block-container {{padding: 3.6rem 5rem 3rem 5rem; max-width: 1700px;}}
 /* larger, stronger body text everywhere */
 html, body, [data-testid="stAppViewContainer"] {{font-size: 18px;}}
 [data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {{font-size: 1.12rem; line-height: 1.6; color: #1B2A4A;}}
@@ -52,7 +52,7 @@ html, body, [data-testid="stAppViewContainer"] {{font-size: 18px;}}
 [data-testid="stWidgetLabel"] p {{font-size: 1.05rem !important; font-weight: 700 !important; color: {NAVY} !important;}}
 [data-testid="stExpander"] summary p {{font-size: 1.2rem !important; font-weight: 800 !important; color: {NAVY} !important;}}
 /* header banner */
-.hero {{background: {BLUE}; color: #FFFFFF;
+.hero {{background: {NAVY}; color: #FFFFFF;
         padding: 38px 46px; border-radius: 18px; margin-bottom: 10px;}}
 .hero .eyebrow {{font-size: 0.95rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase;
                  color: #C9D9F5; margin-bottom: 8px;}}
@@ -75,7 +75,7 @@ h4 {{color: {NAVY} !important; font-weight: 800 !important; font-size: 1.35rem !
 .stTabs [aria-selected="true"] p {{color: {PURPLE}; font-weight: 900;}}
 /* tables and charts as white cards */
 [data-testid="stDataFrame"], [data-testid="stPlotlyChart"] {{background: #FFFFFF; border-radius: 14px;
-                           border: 1px solid #D9E1F0; padding: 6px;}}
+                           border: 1px solid #D9E1F0; padding: 6px; box-sizing: border-box; max-width: 100%;}}
 /* explanation boxes */
 .note {{background: #FFFFFF; border: 1px solid #D9E1F0; border-radius: 14px; padding: 22px 26px;
         color: #1B2A4A; line-height: 1.6; font-size: 1.15rem;}}
@@ -300,8 +300,9 @@ company, bigger dot = more cash. Dots below the dashed line have under a year of
         top = view.dropna(subset=["prob_pct"]).sort_values("prob_pct", ascending=False).head(10)
         st.markdown("**Top 10: most likely to raise in 6 months**")
         st.dataframe(top[["ticker", "company", "prob_pct"]], hide_index=True, width="stretch", height=480,
-                     column_config={"ticker": "Ticker", "company": "Company",
-                                    "prob_pct": st.column_config.ProgressColumn("Chance", min_value=0,
+                     column_config={"ticker": st.column_config.TextColumn("Ticker", width="small"),
+                                    "company": st.column_config.TextColumn("Company", width="medium"),
+                                    "prob_pct": st.column_config.ProgressColumn("Chance", min_value=0, width="small",
                                                                                 max_value=100, format="%d%%")})
 
     st.markdown("### All watchlist companies")
