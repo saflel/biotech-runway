@@ -23,15 +23,16 @@ def add_html(code: str):
         st.markdown(code, unsafe_allow_html=True)
 
 NAVY, BLUE, LIGHT_BLUE = "#0B2F6B", "#1F5FBF", "#6FA8DC"
+PURPLE, LIGHT_PURPLE = "#6A3FB5", "#B79CE8"
 px.defaults.template = "plotly_white"
-px.defaults.color_discrete_sequence = [BLUE, LIGHT_BLUE, NAVY, "#9FC5E8", "#3D85C6"]
+px.defaults.color_discrete_sequence = [BLUE, PURPLE, LIGHT_BLUE, LIGHT_PURPLE, NAVY]
 
 add_html(f"""
 <style>
 /* overall spacing */
 .block-container {{padding-top: 3.6rem; max-width: 1350px;}}
 /* header banner */
-.hero {{background: linear-gradient(120deg, {NAVY} 0%, {BLUE} 100%); color: #FFFFFF;
+.hero {{background: linear-gradient(120deg, {NAVY} 0%, {BLUE} 55%, {PURPLE} 100%); color: #FFFFFF;
         padding: 28px 34px; border-radius: 16px; margin-bottom: 18px;}}
 .hero .eyebrow {{font-size: 0.8rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
                  color: #BFD7F5; margin-bottom: 6px;}}
@@ -48,7 +49,7 @@ h2, h3 {{color: {NAVY} !important; font-weight: 750 !important;}}
 /* tabs */
 .stTabs [data-baseweb="tab-list"] {{gap: 6px;}}
 .stTabs [data-baseweb="tab"] {{font-weight: 600; padding: 8px 16px; border-radius: 10px 10px 0 0;}}
-.stTabs [aria-selected="true"] {{color: {BLUE}; font-weight: 800;}}
+.stTabs [aria-selected="true"] {{color: {PURPLE}; font-weight: 800;}}
 /* tables and charts as white cards */
 [data-testid="stDataFrame"], [data-testid="stPlotlyChart"] {{background: #FFFFFF; border-radius: 14px;
                            border: 1px solid #D6E2F2; padding: 6px;}}
@@ -123,9 +124,9 @@ with tab_watch:
         log_x=True,
         labels={"market_cap_usd": "Market cap (USD, log scale)", "runway_capped": "Runway (months, capped at 60)",
                 "prob_pct": "Chance of raising (%)", "cluster": "Group"},
-        color_discrete_map={"1 - Shortest runway": "#E8743B", "2 - Short runway": BLUE,
-                            "3 - Long runway": LIGHT_BLUE, "4 - Longest runway": NAVY},
-        category_orders={"cluster": ["1 - Shortest runway", "2 - Short runway", "3 - Long runway", "4 - Longest runway"]},
+        # Groups are numbered from 1 = riskiest: purples for the riskier groups, blues for the safer ones.
+        color_discrete_map=dict(zip(sorted(df["cluster"].unique()), [PURPLE, LIGHT_PURPLE, LIGHT_BLUE, BLUE])),
+        category_orders={"cluster": sorted(df["cluster"].unique())},
     )
     fig.update_layout(legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0))
     fig.add_hline(y=12, line_dash="dash", annotation_text="12 months")
@@ -222,7 +223,7 @@ with tab_model:
         by["Model"] = by["Model"].map({"baseline": "Baseline", "lasso": "LASSO", "random_forest": "Random forest"})
         fig_y = px.line(by, x="Year", y="ROC-AUC", color="Model", markers=True,
                         title="Test ROC-AUC by year: the random forest is best every year",
-                        color_discrete_map={"Baseline": "#9AA5B8", "LASSO": LIGHT_BLUE, "Random forest": BLUE})
+                        color_discrete_map={"Baseline": "#9AA5B8", "LASSO": LIGHT_BLUE, "Random forest": PURPLE})
         fig_y.update_traces(line=dict(width=3))
         fig_y.update_layout(legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title=None))
         st.plotly_chart(fig_y, width="stretch")
@@ -234,7 +235,8 @@ with tab_model:
             f = f.sort_values("auc_drop").tail(8)
             col1.plotly_chart(px.bar(f, x="auc_drop", y="Signal", orientation="h",
                                      labels={"auc_drop": "Drop in AUC when shuffled"},
-                                     title="What drives the random forest (permutation importance)"),
+                                     title="What drives the random forest (permutation importance)",
+                                     color_discrete_sequence=[PURPLE]),
                               width="stretch")
         if coef is not None:
             c = coef.copy()
@@ -242,7 +244,8 @@ with tab_model:
             c = c[c["coefficient"] != 0].sort_values("coefficient")
             col2.plotly_chart(px.bar(c, x="coefficient", y="Signal", orientation="h",
                                      labels={"coefficient": "LASSO coefficient (+ = more likely to raise)"},
-                                     title="LASSO: direction of each signal"),
+                                     title="LASSO: direction of each signal",
+                                     color_discrete_sequence=[BLUE]),
                               width="stretch")
 
 # =====================================================================  METHOD
@@ -258,6 +261,7 @@ with tab_method:
 - **Cash** = cash & equivalents + short-term and long-term marketable securities.
 - **Monthly burn** = operating cash flow over the last 12 months ÷ 12.
 - **Runway** = cash ÷ monthly burn.
+- **Watchlist groups** = K-Means (k = 4) on each company's rank for runway, cash size, past dilution, 6-month share price change, volatility and cash ÷ market cap. Each group is named after its typical (median) profile and numbered from 1 = highest average risk score.
 
 ### Prediction
 - **Label:** a company "raises money" if its share count rises more than 10% within the next 6 months (stock splits excluded).

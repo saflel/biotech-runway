@@ -15,7 +15,6 @@ import numpy as np
 import pandas as pd
 from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score
-from sklearn.preprocessing import StandardScaler
 
 FEATURES = ["runway_capped", "log_cash", "share_growth_1y", "return_6m", "volatility_1y", "cash_to_mcap"]
 N_CLUSTERS = 4
@@ -55,8 +54,12 @@ def run_clustering(df: pd.DataFrame) -> pd.DataFrame:
     feats = [f for f in FEATURES if df[f].notna().any()]  # e.g. no prices -> skip market features
     if len(feats) < len(FEATURES):
         print("Skipping empty features:", sorted(set(FEATURES) - set(feats)))
-    X = df[feats].fillna(df[feats].median())
-    X_scaled = StandardScaler().fit_transform(X)
+    # Rank each signal across companies (0 = lowest, 1 = highest) instead of using raw values.
+    # Raw values let a few extreme companies (giant market caps, huge runways) pull K-Means
+    # around and create tiny one-company groups; ranks give every company equal weight
+    # (cross-sectional uniformisation, course Session 3).
+    X = df[feats].rank(pct=True).fillna(0.5)
+    X_scaled = X.values
 
     # Print silhouette scores for k = 2..6 — a good table for your report.
     for k in range(2, 7):
@@ -66,10 +69,24 @@ def run_clustering(df: pd.DataFrame) -> pd.DataFrame:
     km = KMeans(n_clusters=N_CLUSTERS, n_init=10, random_state=42)
     df["cluster_id"] = km.fit_predict(X_scaled)
 
-    # Give clusters readable names, ordered by their median runway.
-    order = df.groupby("cluster_id")["runway_capped"].median().sort_values().index
-    names = ["1 - Shortest runway", "2 - Short runway", "3 - Long runway", "4 - Longest runway"]
-    df["cluster"] = df["cluster_id"].map({cid: names[i] for i, cid in enumerate(order)})
+    # Name each group by what makes it different (its median profile), and number the
+    # groups from 1 = highest average risk score to 4 = lowest.
+    prof = df.groupby("cluster_id").agg(runway=("runway_months", "median"),
+                                        runway_capped=("runway_capped", "median"),
+                                        ret=("return_6m", "median"),
+                                        risk=("risk_score", "mean"))
+    names = {}
+    for cid, r in prof.iterrows():
+        if r["runway"] >= 999:
+            funding = "Self-funding"
+        elif r["runway_capped"] >= 48:
+            funding = "Well funded"
+        else:
+            funding = "Burning cash"
+        price = "" if pd.isna(r["ret"]) else (", shares rising" if r["ret"] > 0 else ", shares falling")
+        names[cid] = funding + price
+    order = prof["risk"].sort_values(ascending=False).index
+    df["cluster"] = df["cluster_id"].map({cid: f"{i + 1} - {names[cid]}" for i, cid in enumerate(order)})
     return df
 
 
@@ -77,8 +94,8 @@ def main():
     df = pd.read_csv("data/runway.csv")
     df = df.dropna(subset=["runway_months", "cash_total_usd"])
     df = build_features(df)
-    df = run_clustering(df)
     df["risk_score"] = risk_score(df)
+    df = run_clustering(df)
     df["risk_level"] = pd.cut(
         df["risk_score"], bins=[-1, 40, 70, 100], labels=["Low", "Medium", "High"]
     )
