@@ -23,6 +23,9 @@ jobs:
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
       - run: python model.py
+      - run: python extend_history.py   # full history + probability for watchlist companies outside the universe
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
       - name: Commit new data
         run: |
           git config user.name "github-actions"

@@ -90,6 +90,7 @@ h4 {{color: {NAVY} !important; font-weight: 800 !important; font-size: 1.35rem !
 
 # ---------------------------------------------------------------- data
 DATA_FILES = ["data/runway_scored.csv", "data/cash_history.csv", "data/predictions.csv", "data/history.csv",
+              "data/history_extra.csv", "data/predictions_extra.csv",
               "results/model_results.json", "results/importance.csv", "results/lasso_coefficients.csv"]
 
 
@@ -110,14 +111,22 @@ def load(version):
     res = opt("results/model_results.json", lambda p: json.load(open(p)))
     imp = opt("results/importance.csv", pd.read_csv)
     coef = opt("results/lasso_coefficients.csv", pd.read_csv)
-    return df, cash_hist, pred, hist, res, imp, coef
+    # Watchlist companies outside the model's SEC universe (extend_history.py)
+    hist_x = opt("data/history_extra.csv", lambda p: pd.read_csv(p, dtype={"cik": str}, parse_dates=["date", "cash_date"]))
+    pred_x = opt("data/predictions_extra.csv", lambda p: pd.read_csv(p, dtype={"cik": str}))
+    return df, cash_hist, pred, hist, res, imp, coef, hist_x, pred_x
 
 
-df, cash_hist, pred, hist, res, imp, coef = load(files_version())
+df, cash_hist, pred, hist, res, imp, coef, hist_x, pred_x = load(files_version())
+EXTRA_CIKS = set(hist_x["cik"]) if hist_x is not None else set()
+if hist_x is not None:
+    hist = pd.concat([hist, hist_x], ignore_index=True) if hist is not None else hist_x
+# pred (US biotech page) stays the model's universe; the watchlist also gets the extras
+pred_watch = pd.concat([p for p in (pred, pred_x) if p is not None], ignore_index=True) if (pred is not None or pred_x is not None) else None
 
 # Model probability (random forest) and SEC id for the watchlist companies
-if pred is not None:
-    df = df.merge(pred[["ticker", "cik", "prob_forest"]].drop_duplicates("ticker"), on="ticker", how="left")
+if pred_watch is not None and "prob_forest" in pred_watch:
+    df = df.merge(pred_watch[["ticker", "cik", "prob_forest"]].drop_duplicates("ticker"), on="ticker", how="left")
     df["prob_pct"] = (df["prob_forest"] * 100).round(0)
 else:
     df["prob_pct"], df["cik"] = float("nan"), None
@@ -190,8 +199,8 @@ def company_detail(cik, name, ticker, prob=None, market=None):
             st.plotly_chart(px.line(ch, x="date", y="cash_usd", markers=True,
                                     labels={"cash_usd": "Cash + investments (USD)", "date": ""},
                                     title="Cash over the last 5 years"), width="stretch", theme=None)
-        st.caption("This company is outside the model's SEC universe (different industry code), "
-                   "so no quarterly history or probability is available.")
+        st.caption("No quarterly SEC history is available for this company yet "
+                   "(it is filed under a different industry code and is added by the weekly update).")
         return
 
     q = h.drop_duplicates("cash_date", keep="last").copy()
@@ -221,6 +230,9 @@ def company_detail(cik, name, ticker, prob=None, market=None):
                  "is a reverse stock split (many old shares merged into one new share), not a buyback. Big "
                  "changes in the charts can also come from a merger: when a private company merges into a listed "
                  "one, the SEC history before the merger belongs to the old listed company.")
+    if cik in EXTRA_CIKS:
+        text += (" This company is filed under a different SEC industry code, so it was not used to train "
+                 "or test the model; its chance of raising comes from the same trained model.")
     st.caption(text)
 
 
@@ -341,7 +353,7 @@ company, bigger dot = more cash. Dots below the dashed line have under a year of
         },
     )
     st.caption("Chance of raising = random forest probability that shares outstanding rise more than 10% in the "
-               "next 6 months. Blank = company outside the model's SEC universe (different industry code).")
+               "next 6 months. Blank = not enough SEC data to score the company.")
 
     i = selected_row(ev)
     if i is not None and i < len(table):
