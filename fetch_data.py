@@ -104,6 +104,24 @@ TAG_GROUPS = {"current": INVESTMENT_TAGS, "noncurrent": LONG_TERM_INVESTMENT_TAG
               "cash_sti": CASH_PLUS_SHORT_TERM_TAGS, "assets": ["Assets"]}
 
 
+def is_split_step(ratio: float) -> bool:
+    """A jump in the share count between two filings that is really a stock split:
+    - a fall of more than 40% = a reverse split (biotechs almost never buy back that much)
+    - exactly x2, x3, x4... = a forward split."""
+    return ratio < 0.6 or (ratio >= 1.9 and abs(ratio - round(ratio)) < 0.02)
+
+
+def split_adjusted_path(values) -> list:
+    """Cumulative growth along a series of share counts, ignoring split steps.
+    Returns one value per point: 1.0 at the start, e.g. 1.5 = +50% new shares."""
+    path, g = [1.0], 1.0
+    for a, b in zip(values[:-1], values[1:]):
+        if a > 0 and b > 0 and not is_split_step(b / a):
+            g *= b / a
+        path.append(g)
+    return path
+
+
 def combine_cash(cash: float, get) -> tuple:
     """Cash + investments at one balance-sheet date, robust to how a company tags them.
     get(group) returns that tag group's value at the date (0 if not reported).
@@ -176,11 +194,15 @@ def facts_table(facts: dict, tag: str, taxonomy: str = "us-gaap", unit: str = "U
     return df.sort_values("end")
 
 
-def first_available(facts: dict, tags: list, **kw) -> pd.DataFrame:
-    """Try each tag; return the one with the most recent data."""
+def first_available(facts: dict, tags: list, positive: bool = False, **kw) -> pd.DataFrame:
+    """Try each tag; return the one with the most recent data.
+    positive=True ignores zero values (some companies tag 0 under one cash name
+    and the real amount under another, e.g. MAIA, Apimeds)."""
     best = pd.DataFrame()
     for tag in tags:
         df = facts_table(facts, tag, **kw)
+        if positive and not df.empty:
+            df = df[df["val"] > 0]
         if not df.empty and (best.empty or df["end"].max() > best["end"].max()):
             best = df
     return best
@@ -248,7 +270,7 @@ def trailing_12m_per_month(df: pd.DataFrame):
 
 def summarise_company(facts: dict) -> dict:
     """The core finance logic: cash, burn, runway, dilution for one company."""
-    cash_df = first_available(facts, CASH_TAGS)
+    cash_df = first_available(facts, CASH_TAGS, positive=True)
     if cash_df.empty:
         return {}
     cash_date = cash_df["end"].max()
@@ -274,7 +296,9 @@ def summarise_company(facts: dict) -> dict:
         shares_now = float(shares["val"].iloc[-1])
         year_ago = shares[shares["end"] <= shares["end"].max() - pd.Timedelta(days=330)]
         if not year_ago.empty and year_ago["val"].iloc[-1] > 0:
-            share_growth = shares_now / float(year_ago["val"].iloc[-1]) - 1
+            # growth since a year ago, step by step, ignoring stock splits
+            last_year = shares[shares["end"] >= year_ago["end"].iloc[-1]]["val"].astype(float).tolist()
+            share_growth = split_adjusted_path(last_year)[-1] - 1
 
     return {
         "company": facts.get("entityName", ""),
@@ -296,7 +320,7 @@ def summarise_company(facts: dict) -> dict:
 
 def cash_history(facts: dict) -> pd.DataFrame:
     """Cash + all marketable investments at every reporting date (for the app's chart)."""
-    cash_df = first_available(facts, CASH_TAGS)
+    cash_df = first_available(facts, CASH_TAGS, positive=True)
     if cash_df.empty:
         return pd.DataFrame()
     out = cash_df[["end", "val"]].rename(columns={"end": "date", "val": "cash_usd"})

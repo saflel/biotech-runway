@@ -432,16 +432,32 @@ In the test period, <b>{sp['raise_rate_test']:.0%}</b> of company-quarters were 
              "Balanced accuracy": res["random_forest"]["test"]["balanced_accuracy"]},
         ])
         table_col.dataframe(perf.round(3), hide_index=True, width="stretch")
+        auc = {m: res[m]["test"]["roc_auc"] for m in ("baseline", "lasso", "random_forest")}
+        beat = [name for m, name in (("lasso", "the LASSO"), ("random_forest", "the random forest"))
+                if auc[m] > auc["baseline"] + 0.005]
+        if len(beat) == 2:
+            verdict = "both the LASSO and the random forest beat the simple months-of-cash rule"
+        elif beat:
+            verdict = f"{beat[0]} beats the simple months-of-cash rule"
+        else:
+            verdict = "neither model clearly beats the simple months-of-cash rule"
+        best = "random forest" if auc["random_forest"] >= auc["lasso"] else "LASSO"
         table_col.markdown(
-            "**Reading:** the random forest beats the simple rule, while the LASSO does not. Signals add value "
-            "mainly through **combinations** (e.g. little cash *and* recent dilution), which a straight-line "
-            "model cannot capture.")
+            f"**Reading:** {verdict}, so the other signals add information beyond months of cash. "
+            f"The best model is the **{best}** (ROC-AUC {max(auc['lasso'], auc['random_forest']):.3f} vs "
+            f"{auc['baseline']:.3f} for the simple rule). The random forest can also use **combinations** "
+            "(e.g. little cash *and* recent dilution), which a straight-line model cannot capture.")
 
+        yearly = pd.DataFrame(res["test_auc_by_year"]).T
+        rf_wins = int((yearly["random_forest"] >= yearly[["baseline", "lasso"]].max(axis=1) - 0.001).sum())
+        by_year_title = ("Test ROC-AUC by year: the random forest is best (or level) every year"
+                         if rf_wins == len(yearly) else
+                         f"Test ROC-AUC by year: the random forest is best in {rf_wins} of {len(yearly)} years")
         by = pd.DataFrame(res["test_auc_by_year"]).T.reset_index().rename(columns={"index": "Year"})
         by = by.melt(id_vars="Year", var_name="Model", value_name="ROC-AUC")
         by["Model"] = by["Model"].map({"baseline": "Baseline", "lasso": "LASSO", "random_forest": "Random forest"})
         fig_y = px.line(by, x="Year", y="ROC-AUC", color="Model", markers=True, height=360,
-                        title="Test ROC-AUC by year: the random forest is best every year",
+                        title=by_year_title,
                         color_discrete_map={"Baseline": GREY, "LASSO": LIGHT_BLUE, "Random forest": PURPLE})
         fig_y.update_traces(line=dict(width=3))
         fig_y.update_layout(legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title=None))

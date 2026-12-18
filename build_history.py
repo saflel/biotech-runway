@@ -111,6 +111,8 @@ def is_split(ratio: float) -> bool:
 # ---------------------------------------------------------------- one company
 def company_rows(facts: dict, dates) -> list:
     cash = raw_table(facts, fd.CASH_TAGS)
+    if not cash.empty:   # ignore zeros: some companies tag 0 under one cash name and the real amount under another
+        cash = cash[cash["val"] > 0]
     if cash.empty:
         return []
     inv_tables = {g: raw_table(facts, tags) for g, tags in fd.TAG_GROUPS.items()}
@@ -156,7 +158,9 @@ def company_rows(facts: dict, dates) -> list:
             shares_now = float(s["val"].iloc[-1])
             old = s[s["end"] <= s["end"].max() - pd.Timedelta(days=330)]
             if not old.empty and old["val"].iloc[-1] > 0:
-                growth_1y = shares_now / float(old["val"].iloc[-1]) - 1
+                # step by step since a year ago, ignoring stock splits (reverse splits!)
+                steps = s[s["end"] >= old["end"].iloc[-1]]["val"].astype(float).tolist()
+                growth_1y = fd.split_adjusted_path(steps)[-1] - 1
 
         # Label: share count in the next 6 months (uses the future on purpose).
         raised = future_growth = np.nan
@@ -165,8 +169,10 @@ def company_rows(facts: dict, dates) -> list:
             window = shares_all[(shares_all["end"] > t)
                                 & (shares_all["end"] <= t + pd.DateOffset(months=LABEL_MONTHS))]
             if not window.empty:
-                future_growth = float(window["val"].max()) / shares_now - 1
-                raised = int(future_growth > RAISE_THRESHOLD and not is_split(1 + future_growth))
+                # highest split-adjusted share count in the next 6 months
+                path = fd.split_adjusted_path([shares_now] + window["val"].astype(float).tolist())
+                future_growth = max(path) - 1
+                raised = int(future_growth > RAISE_THRESHOLD)
 
         rows.append({
             "date": t.date(),
