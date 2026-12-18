@@ -1,0 +1,286 @@
+{
+  "coverage": {
+    "3m": {
+      "company_quarters": 8671,
+      "with_ticker": 6948,
+      "with_price_return": 6598
+    },
+    "6m": {
+      "company_quarters": 4658,
+      "with_ticker": 3715,
+      "with_price_return": 3528
+    }
+  },
+  "random_forest_3m": {
+    "periods": 13,
+    "avg_companies_per_group": 101.5,
+    "mean_return_per_period": {
+      "Q1": 0.0616,
+      "Q2": 0.0789,
+      "Q3": 0.0635,
+      "Q4": 0.0667,
+      "Q5": -0.0635
+    },
+    "median_stock_return_per_period": {
+      "Q1": 0.0182,
+      "Q2": -0.0086,
+      "Q3": -0.0241,
+      "Q4": -0.0414,
+      "Q5": -0.1684
+    },
+    "raise_rate": {
+      "Q1": 0.0731,
+      "Q2": 0.2331,
+      "Q3": 0.3072,
+      "Q4": 0.4225,
+      "Q5": 0.6514
+    },
+    "cumulative_return": {
+      "Q1": 1.0798,
+      "Q2": 1.2693,
+      "Q3": 0.9735,
+      "Q4": 0.9544,
+      "Q5": -0.634
+    },
+    "safest_minus_riskiest": {
+      "mean_per_period": 0.1251,
+      "annualised": 0.6023,
+      "t_stat": 4.07,
+      "hit_rate": 0.9231
+    },
+    "benchmark_XBI": {
+      "mean_return_per_period": 0.0655,
+      "cumulative_return": 1.0897
+    },
+    "riskiest_minus_XBI_per_period": -0.1289,
+    "safest_minus_XBI_per_period": -0.0039
+  },
+  "lasso_3m": {
+    "periods": 13,
+    "avg_companies_per_group": 101.5,
+    "mean_return_per_period": {
+      "Q1": 0.0675,
+      "Q2": 0.0778,
+      "Q3": 0.0776,
+      "Q4": 0.0421,
+      "Q5": -0.058
+    },
+    "median_stock_return_per_period": {
+      "Q1": 0.0155,
+      "Q2": -0.0011,
+      "Q3": -0.0189,
+      "Q4": -0.0503,
+      "Q5": -0.1693
+    },
+    "raise_rate": {
+      "Q1": 0.0696,
+      "Q2": 0.2388,
+      "Q3": 0.3236,
+      "Q4": 0.4205,
+      "Q5": 0.6349
+    },
+    "cumulative_return": {
+      "Q1": 1.218,
+      "Q2": 1.3051,
+      "Q3": 1.2552,
+      "Q4": 0.4849,
+      "Q5": -0.6007
+    },
+    "safest_minus_riskiest": {
+      "mean_per_period": 0.1254,
+      "annualised": 0.6042,
+      "t_stat": 4.86,
+      "hit_rate": 0.9231
+    },
+    "benchmark_XBI": {
+      "mean_return_per_period": 0.0655,
+      "cumulative_return": 1.0897
+    },
+    "riskiest_minus_XBI_per_period": -0.1234,
+    "safest_minus_XBI_per_period": 0.002
+  },
+  "baseline_runway_3m": {
+    "periods": 13,
+    "avg_companies_per_group": 101.5,
+    "mean_return_per_period": {
+      "Q1": 0.0686,
+      "Q2": 0.059,
+      "Q3": 0.0572,
+      "Q4": 0.0642,
+      "Q5": -0.0422
+    },
+    "median_stock_return_per_period": {
+      "Q1": 0.0201,
+      "Q2": -0.0165,
+      "Q3": -0.0096,
+      "Q4": -0.0562,
+      "Q5": -0.158
+    },
+    "raise_rate": {
+      "Q1": 0.0986,
+      "Q2": 0.2262,
+      "Q3": 0.3157,
+      "Q4": 0.4734,
+      "Q5": 0.5738
+    },
+    "cumulative_return": {
+      "Q1": 1.2553,
+      "Q2": 0.7619,
+      "Q3": 0.7621,
+      "Q4": 0.8969,
+      "Q5": -0.4753
+    },
+    "safest_minus_riskiest": {
+      "mean_per_period": 0.1108,
+      "annualised": 0.5226,
+      "t_stat": 5.76,
+      "hit_rate": 1.0
+    },
+    "benchmark_XBI": {
+      "mean_return_per_period": 0.0655,
+      "cumulative_return": 1.0897
+    },
+    "riskiest_minus_XBI_per_period": -0.1077,
+    "safest_minus_XBI_per_period": 0.0031
+  },
+  "random_forest_6m": {
+    "periods": 7,
+    "avg_companies_per_group": 100.8,
+    "mean_return_per_period": {
+      "Q1": 0.1126,
+      "Q2": 0.1409,
+      "Q3": 0.088,
+      "Q4": 0.1012,
+      "Q5": -0.1635
+    },
+    "median_stock_return_per_period": {
+      "Q1": 0.0325,
+      "Q2": -0.009,
+      "Q3": -0.0528,
+      "Q4": -0.1326,
+      "Q5": -0.2981
+    },
+    "raise_rate": {
+      "Q1": 0.0748,
+      "Q2": 0.2354,
+      "Q3": 0.2866,
+      "Q4": 0.4242,
+      "Q5": 0.6332
+    },
+    "cumulative_return": {
+      "Q1": 1.0393,
+      "Q2": 1.0294,
+      "Q3": 0.537,
+      "Q4": 0.5795,
+      "Q5": -0.7449
+    },
+    "safest_minus_riskiest": {
+      "mean_per_period": 0.2761,
+      "annualised": 0.6284,
+      "t_stat": 4.91,
+      "hit_rate": 1.0
+    },
+    "benchmark_XBI": {
+      "mean_return_per_period": 0.1246,
+      "cumulative_return": 1.0822
+    },
+    "riskiest_minus_XBI_per_period": -0.2881,
+    "safest_minus_XBI_per_period": -0.012
+  },
+  "lasso_6m": {
+    "periods": 7,
+    "avg_companies_per_group": 100.8,
+    "mean_return_per_period": {
+      "Q1": 0.1177,
+      "Q2": 0.1406,
+      "Q3": 0.1252,
+      "Q4": 0.0426,
+      "Q5": -0.1473
+    },
+    "median_stock_return_per_period": {
+      "Q1": 0.0262,
+      "Q2": -0.0022,
+      "Q3": -0.0509,
+      "Q4": -0.1233,
+      "Q5": -0.2887
+    },
+    "raise_rate": {
+      "Q1": 0.0712,
+      "Q2": 0.2325,
+      "Q3": 0.3138,
+      "Q4": 0.4231,
+      "Q5": 0.6138
+    },
+    "cumulative_return": {
+      "Q1": 1.0982,
+      "Q2": 1.0519,
+      "Q3": 0.7994,
+      "Q4": 0.1545,
+      "Q5": -0.706
+    },
+    "safest_minus_riskiest": {
+      "mean_per_period": 0.265,
+      "annualised": 0.6002,
+      "t_stat": 5.54,
+      "hit_rate": 1.0
+    },
+    "benchmark_XBI": {
+      "mean_return_per_period": 0.1246,
+      "cumulative_return": 1.0822
+    },
+    "riskiest_minus_XBI_per_period": -0.2719,
+    "safest_minus_XBI_per_period": -0.0069
+  },
+  "baseline_runway_6m": {
+    "periods": 7,
+    "avg_companies_per_group": 100.8,
+    "mean_return_per_period": {
+      "Q1": 0.1221,
+      "Q2": 0.1182,
+      "Q3": 0.0837,
+      "Q4": 0.0977,
+      "Q5": -0.143
+    },
+    "median_stock_return_per_period": {
+      "Q1": 0.0217,
+      "Q2": -0.0089,
+      "Q3": -0.0512,
+      "Q4": -0.097,
+      "Q5": -0.2836
+    },
+    "raise_rate": {
+      "Q1": 0.0973,
+      "Q2": 0.2236,
+      "Q3": 0.3051,
+      "Q4": 0.4756,
+      "Q5": 0.5528
+    },
+    "cumulative_return": {
+      "Q1": 1.1197,
+      "Q2": 0.7476,
+      "Q3": 0.4623,
+      "Q4": 0.5512,
+      "Q5": -0.6759
+    },
+    "safest_minus_riskiest": {
+      "mean_per_period": 0.2651,
+      "annualised": 0.6005,
+      "t_stat": 5.46,
+      "hit_rate": 1.0
+    },
+    "benchmark_XBI": {
+      "mean_return_per_period": 0.1246,
+      "cumulative_return": 1.0822
+    },
+    "riskiest_minus_XBI_per_period": -0.2676,
+    "safest_minus_XBI_per_period": -0.0025
+  },
+  "actual_raisers_vs_not_6m": {
+    "raised_mean": 0.0203,
+    "not_raised_mean": 0.0813,
+    "raised_median": -0.1765,
+    "not_raised_median": -0.0502,
+    "n_raised": 2233,
+    "n_not": 4364
+  }
+}
