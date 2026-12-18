@@ -152,6 +152,14 @@ def share_rows(facts: dict) -> pd.DataFrame:
             drop.add(end)
             continue
         last_val, last_prio = val, prio
+    # A units mistake on one filing (e.g. Corvus, May 2024: 62,551 instead of 62,551,281
+    # shares) is 20x+ off both neighbours: drop it.
+    v = first[~first["end"].isin(drop)]
+    vals, ends = v["val"].tolist(), v["end"].tolist()
+    for i in range(1, len(vals) - 1):
+        lo, hi = min(vals[i - 1], vals[i + 1]), max(vals[i - 1], vals[i + 1])
+        if vals[i] < 0.05 * lo or vals[i] > 20 * hi:
+            drop.add(ends[i])
     return out[~out["end"].isin(drop)]
 
 
