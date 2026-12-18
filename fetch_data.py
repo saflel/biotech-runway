@@ -402,6 +402,8 @@ def summarise_company(facts: dict) -> dict:
 
     # Shares outstanding now vs ~1 year ago = how much the company has diluted.
     shares = share_rows(facts)
+    if not shares.empty:   # ignore pre-IPO share counts (before the first balance sheet)
+        shares = shares[shares["end"] >= cash_df["end"].min() - pd.Timedelta(days=31)]
     shares = shares.sort_values("filed").drop_duplicates("end", keep="last").sort_values("end")
     # a share count older than ~6.5 months before the balance sheet is too stale to use
     if not shares.empty and cash_date is not None and shares["end"].max() < cash_date - pd.Timedelta(days=200):

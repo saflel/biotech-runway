@@ -121,6 +121,10 @@ def company_rows(facts: dict, dates) -> list:
     ocf = raw_table(facts, fd.OPERATING_CF_TAGS)
     rnd = raw_table(facts, fd.RND_TAGS)
     shares = fd.share_rows(facts)   # cover-page count, with balance-sheet count as a fallback
+    # Share counts from before the company's first balance sheet are pre-IPO figures
+    # (e.g. Hemab: 0.9M common shares before its 2026 IPO, 46.7M after): ignore them.
+    if not shares.empty:
+        shares = shares[shares["end"] >= cash["end"].min() - pd.Timedelta(days=31)]
     # For the LABEL (hindsight is allowed): one share count per date, latest filing.
     shares_all = (shares.sort_values("filed").drop_duplicates("end", keep="last").sort_values("end")
                   if not shares.empty else shares)
