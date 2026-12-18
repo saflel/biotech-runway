@@ -1,0 +1,28 @@
+# Runs the portfolio test once, on demand (Actions -> "Portfolio test" -> Run workflow).
+# It downloads share prices from Yahoo Finance and commits the results.
+name: Portfolio test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - run: python portfolio_test.py download
+      - name: Commit results
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add data/prices_quarterly.csv results/portfolio_groups.csv results/portfolio_summary.json
+          git diff --staged --quiet || git commit -m "Portfolio test results"
+          git pull --rebase
+          git push
