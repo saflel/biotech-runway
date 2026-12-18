@@ -104,6 +104,45 @@ TAG_GROUPS = {"current": INVESTMENT_TAGS, "noncurrent": LONG_TERM_INVESTMENT_TAG
               "cash_sti": CASH_PLUS_SHORT_TERM_TAGS, "assets": ["Assets"]}
 
 
+def share_rows(facts: dict) -> pd.DataFrame:
+    """Every share count ever filed: columns end, val, filed, prio.
+    1. the cover-page count (dei) - the main source;
+    2. the balance-sheet count (us-gaap CommonStockSharesOutstanding, mostly yearly);
+    3. the average share count of the quarter (WeightedAverageNumberOfSharesOutstandingBasic).
+    Some companies stop filling in the cover-page count (e.g. Annexon after 2022,
+    Regeneron), so a lower source is used wherever no higher one has a value
+    within 120 days."""
+    sources = [("dei", "EntityCommonStockSharesOutstanding"),
+               ("us-gaap", "CommonStockSharesOutstanding"),
+               ("us-gaap", "WeightedAverageNumberOfSharesOutstandingBasic")]
+    out = None
+    for prio, (tax, tag) in enumerate(sources):
+        try:
+            d = pd.DataFrame(facts["facts"][tax][tag]["units"]["shares"])
+        except (KeyError, TypeError):
+            continue
+        d = d[d["form"].isin(FORMS_OK) & (d["val"] > 0)]
+        if "start" in d.columns:   # the average: keep quarters only (about 3 months long)
+            days = (pd.to_datetime(d["end"]) - pd.to_datetime(d["start"])).dt.days
+            d = d[days.between(80, 100)] if prio == 2 else d
+        if d.empty:
+            continue
+        d = d.assign(end=pd.to_datetime(d["end"]), filed=pd.to_datetime(d["filed"]), prio=prio)
+        d = d[["end", "val", "filed", "prio"]]
+        if out is not None:   # only fill the gaps of the better sources
+            have = np.sort(out["end"].drop_duplicates().values)
+            idx = np.searchsorted(have, d["end"].values)
+            prev = have[np.clip(idx - 1, 0, len(have) - 1)]
+            nxt = have[np.clip(idx, 0, len(have) - 1)]
+            gap = np.minimum(abs(d["end"].values - prev), abs(nxt - d["end"].values))
+            d = d[gap > np.timedelta64(120, "D")]
+        out = d if out is None else pd.concat([out, d], ignore_index=True)
+    if out is None:
+        return pd.DataFrame(columns=["end", "val", "filed", "prio"])
+    out["val"] = out["val"].astype(float)
+    return out.sort_values("end")
+
+
 def is_split_step(ratio: float) -> bool:
     """A jump in the share count between two filings that is really a stock split:
     - a fall of more than 40% = a reverse split (biotechs almost never buy back that much)
@@ -290,7 +329,11 @@ def summarise_company(facts: dict) -> dict:
         runway = cash_total / monthly_burn
 
     # Shares outstanding now vs ~1 year ago = how much the company has diluted.
-    shares = facts_table(facts, "EntityCommonStockSharesOutstanding", taxonomy="dei", unit="shares")
+    shares = share_rows(facts)
+    shares = shares.sort_values("filed").drop_duplicates("end", keep="last").sort_values("end")
+    # a share count older than ~6.5 months before the balance sheet is too stale to use
+    if not shares.empty and cash_date is not None and shares["end"].max() < cash_date - pd.Timedelta(days=200):
+        shares = shares.iloc[0:0]
     shares_now, share_growth = np.nan, np.nan
     if not shares.empty:
         shares_now = float(shares["val"].iloc[-1])

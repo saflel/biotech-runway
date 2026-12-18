@@ -118,7 +118,7 @@ def company_rows(facts: dict, dates) -> list:
     inv_tables = {g: raw_table(facts, tags) for g, tags in fd.TAG_GROUPS.items()}
     ocf = raw_table(facts, fd.OPERATING_CF_TAGS)
     rnd = raw_table(facts, fd.RND_TAGS)
-    shares = raw_table(facts, ["EntityCommonStockSharesOutstanding"], taxonomy="dei", unit="shares")
+    shares = fd.share_rows(facts)   # cover-page count, with balance-sheet count as a fallback
     # For the LABEL (hindsight is allowed): one share count per date, latest filing.
     shares_all = (shares.sort_values("filed").drop_duplicates("end", keep="last").sort_values("end")
                   if not shares.empty else shares)
@@ -153,6 +153,8 @@ def company_rows(facts: dict, dates) -> list:
 
         # Shares known at t, and one year earlier.
         s = as_of(shares, t)
+        if not s.empty and s["end"].max() < t - pd.Timedelta(days=MAX_DATA_AGE_DAYS):
+            s = s.iloc[0:0]   # last known share count is too old: don't carry it forward
         shares_now = growth_1y = np.nan
         if not s.empty:
             shares_now = float(s["val"].iloc[-1])
