@@ -101,7 +101,8 @@ HTM_TOTAL_TAGS = ["HeldToMaturitySecurities",
 CASH_PLUS_SHORT_TERM_TAGS = ["CashCashEquivalentsAndShortTermInvestments"]
 TAG_GROUPS = {"current": INVESTMENT_TAGS, "noncurrent": LONG_TERM_INVESTMENT_TAGS,
               "total": TOTAL_SECURITIES_TAGS, "afs": AFS_TOTAL_TAGS, "htm": HTM_TOTAL_TAGS,
-              "cash_sti": CASH_PLUS_SHORT_TERM_TAGS, "assets": ["Assets"]}
+              "cash_sti": CASH_PLUS_SHORT_TERM_TAGS, "assets": ["Assets"],
+              "assets_current": ["AssetsCurrent"], "lti": ["LongTermInvestments"]}
 
 
 def share_rows(facts: dict) -> pd.DataFrame:
@@ -172,30 +173,86 @@ def split_adjusted_path(values) -> list:
     return path
 
 
-def combine_cash(cash: float, get) -> tuple:
+def totals_include_cash(cash_tab: pd.DataFrame, tabs: dict) -> bool:
+    """Does this company's securities TOTAL also contain its cash equivalents?
+    Checked on the dates where the company reports both the total and the
+    current / non-current split (e.g. BioMarin: total = cash + all investments)."""
+    def series(df):
+        if df is None or df.empty:
+            return pd.Series(dtype=float)
+        order = "filed" if "filed" in df.columns else "end"
+        return df.sort_values(order).drop_duplicates("end", keep="last").set_index("end")["val"].astype(float)
+    t = pd.DataFrame({"cash": series(cash_tab), "cur": series(tabs.get("current")),
+                      "nc": series(tabs.get("noncurrent")), "tot": series(tabs.get("total")),
+                      "afs": series(tabs.get("afs")), "htm": series(tabs.get("htm"))}).fillna(0)
+    if t.empty:
+        return False
+    t["totals"] = t[["tot"]].max(axis=1).combine(t["afs"] + t["htm"], max)
+    t = t[(t["cur"] + t["nc"] > 0) & (t["totals"] > 0) & (t["cash"] > 0)]
+    inc = (t["totals"] - (t["cash"] + t["cur"] + t["nc"])).abs() <= 0.02 * t["totals"]
+    exc = (t["totals"] - (t["cur"] + t["nc"])).abs() <= 0.02 * t["totals"]
+    return bool(inc.sum() > exc.sum())
+
+
+def investments_missing(prev: tuple, cur: tuple) -> bool:
+    """(total, investments, current assets) at the previous good quarter and now.
+    True when the investments seem to have vanished from the SEC data only: the company
+    used its own custom labels that quarter (e.g. Fate, Neurocrine, Omeros). Then the
+    total drops a lot while current assets hardly do (real spending lowers both)."""
+    p_tot, p_inv, p_ac = prev
+    c_tot, c_inv, c_ac = cur
+    if p_ac <= 0 or c_ac <= 0 or p_tot <= 0:
+        return False
+    fall = p_tot - c_tot
+    if fall <= 0.3 * p_tot or fall <= 2 * max(p_ac - c_ac, 0):
+        return False
+    return p_inv > 0.25 * p_tot and c_inv < 0.3 * p_inv
+
+
+def combine_cash(cash: float, get, totals_include_cash: bool = False) -> tuple:
     """Cash + investments at one balance-sheet date, robust to how a company tags them.
     get(group) returns that tag group's value at the date (0 if not reported).
     Returns (current investments, non-current investments, total cash + investments)."""
     current, noncurrent = get("current"), get("noncurrent")
+    ac = get("assets_current")
+    # "LongTermInvestments" can hold anything (e.g. stakes in other companies), so it only
+    # counts when the company's bond holdings in total cover it (e.g. MapLight 2026).
+    lti = get("lti")
+    if noncurrent == 0 and lti > 0 and get("afs") + get("htm") >= 0.95 * (current + lti):
+        noncurrent = lti
     total = cash + current + noncurrent
     cash_sti = get("cash_sti")
     if cash_sti > 0:
         # The company reports "cash + short-term investments" itself: use it.
-        # Some companies (e.g. Precigen) put their long-term investments in this
-        # figure too; if it already equals cash + all investments, don't add them twice.
-        if not (noncurrent > 0 and abs(cash_sti - total) <= 0.01 * cash_sti):
-            total = max(total, cash_sti + noncurrent)
+        # Some companies (e.g. Precigen, Cytokinetics) put their long-term investments
+        # in this figure too: if it already covers cash + all investments, or is larger
+        # than all current assets, don't add the long-term investments twice.
+        already_all = noncurrent > 0 and (cash_sti >= 0.97 * total or (ac > 0 and cash_sti > 1.02 * ac))
+        total = max(total, cash_sti) if already_all else max(total, cash_sti + noncurrent)
     elif current + noncurrent == 0:
         # No current / non-current split at all: the company may only report a TOTAL
         # of its securities (e.g. Relay, Aura, uniQure). We only use such totals here,
         # because they often also include cash equivalents (money-market funds), which
         # would otherwise be counted twice.
         totals = max(get("total"), get("afs") + get("htm"))
-        if totals > 0:
+        if totals > 0 and (totals_include_cash or abs(totals - cash) <= 0.01 * totals):
+            # the total already contains the cash (e.g. BioMarin 2026): don't add it twice
+            total = max(cash, totals)
+        elif totals > 0:
             total = cash + totals
             assets = get("assets")
             if assets > 0 and total > assets:   # impossible: the total includes the cash
                 total = max(cash, totals)
+    elif not totals_include_cash:
+        # The split covers only part of the securities (e.g. Ginkgo 2025: $13M current,
+        # $205M in total): use the total when it still fits within current assets.
+        totals = max(get("total"), get("afs") + get("htm"))
+        if totals > 3 * (current + noncurrent) and ac > 0 and cash + totals <= 1.02 * ac + noncurrent:
+            total = cash + totals
+    # Safety net 1: the short-term part can't be far above ALL current assets
+    # (e.g. PMGC tags $113M of cash with $17M of current assets).
+    if ac > 0 and total - noncurrent > 1.5 * ac:
+        total = ac + noncurrent
     # Safety net: cash + investments can never exceed the company's total assets
     # (this also catches filings with a units mistake).
     assets = get("assets")
@@ -328,8 +385,9 @@ def summarise_company(facts: dict) -> dict:
         return {}
     cash_date = cash_df["end"].max()
     cash = value_at(cash_df, cash_date)
+    tabs = {g: first_available(facts, tags) for g, tags in TAG_GROUPS.items()}
     investments, long_term_inv, cash_total = combine_cash(
-        cash, lambda g: value_at(first_available(facts, TAG_GROUPS[g]), cash_date))
+        cash, lambda g: value_at(tabs[g], cash_date), totals_include_cash(cash_df, tabs))
 
     ocf_per_month, ocf_end = trailing_12m_per_month(first_available(facts, OPERATING_CF_TAGS))
     rnd_per_month, _ = trailing_12m_per_month(first_available(facts, RND_TAGS))
@@ -382,7 +440,8 @@ def cash_history(facts: dict) -> pd.DataFrame:
         return pd.DataFrame()
     out = cash_df[["end", "val"]].rename(columns={"end": "date", "val": "cash_usd"})
     tables = {g: first_available(facts, tags) for g, tags in TAG_GROUPS.items()}
-    out["cash_usd"] = [combine_cash(c, lambda g: value_at(tables[g], d))[2]
+    inc = totals_include_cash(cash_df, tables)
+    out["cash_usd"] = [combine_cash(c, lambda g: value_at(tables[g], d), inc)[2]
                        for d, c in zip(out["date"], out["cash_usd"])]
     return out[out["date"] >= out["date"].max() - pd.Timedelta(days=5 * 365)]
 

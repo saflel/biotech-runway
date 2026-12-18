@@ -181,8 +181,11 @@ def company_detail(cik, name, ticker, prob=None, market=None):
     cols = st.container(key=f"detail_metrics_{_DETAIL_N}").columns(5)
     if last is not None:
         cols[0].metric("Cash + investments", money(last["cash_total_usd"]))
-        cols[1].metric("Monthly burn", money(last["monthly_burn_usd"]) if last["monthly_burn_usd"] > 0 else "None (cash-flow positive)")
-        cols[2].metric("Months of cash left", runway_text(last["runway_months"]))
+        cash_pos = last["monthly_burn_usd"] <= 0
+        cols[1].metric("Monthly burn", "None" if cash_pos else money(last["monthly_burn_usd"]),
+                       help="None = the company brings in more cash than it spends (cash-flow positive)." if cash_pos else None)
+        cols[2].metric("Months of cash left", "No limit" if last["runway_months"] >= 999 else runway_text(last["runway_months"]),
+                       help="Cash-flow positive: its cash is not running down." if last["runway_months"] >= 999 else None)
         cols[3].metric("Shares change (1y)",
                        "n/a" if pd.isna(last["share_growth_1y"]) else f"{last['share_growth_1y']:+.0%}")
     elif market is not None:

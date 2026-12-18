@@ -116,6 +116,8 @@ def company_rows(facts: dict, dates) -> list:
     if cash.empty:
         return []
     inv_tables = {g: raw_table(facts, tags) for g, tags in fd.TAG_GROUPS.items()}
+    # how this company tags its securities total (a tagging habit, not future information)
+    inc_cash = fd.totals_include_cash(cash, inv_tables)
     ocf = raw_table(facts, fd.OPERATING_CF_TAGS)
     rnd = raw_table(facts, fd.RND_TAGS)
     shares = fd.share_rows(facts)   # cover-page count, with balance-sheet count as a fallback
@@ -123,7 +125,7 @@ def company_rows(facts: dict, dates) -> list:
     shares_all = (shares.sort_values("filed").drop_duplicates("end", keep="last").sort_values("end")
                   if not shares.empty else shares)
 
-    rows = []
+    rows, good = [], {}   # good: cash_date -> (total, investments, current assets) of usable quarters
     for t in dates:
         c = as_of(cash, t)
         if c.empty:
@@ -132,12 +134,28 @@ def company_rows(facts: dict, dates) -> list:
         age = (t - cash_date).days
         if age > MAX_DATA_AGE_DAYS:
             continue
-        _, _, cash_total = fd.combine_cash(
-            value_on(c, cash_date), lambda g: value_on(as_of(inv_tables[g], t), cash_date))
+        cash_now = value_on(c, cash_date)
+        get = lambda g: value_on(as_of(inv_tables[g], t), cash_date)
+        _, _, cash_total = fd.combine_cash(cash_now, get, inc_cash)
 
         o = as_of(ocf, t)
         ocf_pm, _ = fd.trailing_12m_per_month(o) if not o.empty else (np.nan, None)
         burn = -ocf_pm if pd.notna(ocf_pm) else np.nan
+
+        # Investments missing from the SEC data this quarter (custom labels): skip it.
+        # Only for companies burning cash: profitable ones can really spend it on a
+        # takeover (e.g. Neurocrine, BioMarin 2026), which looks the same in the data.
+        cur = (cash_total, cash_total - cash_now, get("assets_current"))
+        earlier = [d for d in good if cash_date - pd.Timedelta(days=400) <= d < cash_date]
+        if earlier and pd.notna(burn) and burn > 0 and fd.investments_missing(good[max(earlier)], cur):
+            # use the last good balance sheet instead (older, but complete)
+            cash_date = max(earlier)
+            cash_total = good[cash_date][0]
+            age = (t - cash_date).days
+            if age > MAX_DATA_AGE_DAYS:
+                continue
+        else:
+            good[cash_date] = cur
         o_prev = as_of(ocf, t - pd.Timedelta(days=365))
         prev_pm, _ = fd.trailing_12m_per_month(o_prev) if not o_prev.empty else (np.nan, None)
         burn_prev = -prev_pm if pd.notna(prev_pm) else np.nan
@@ -192,7 +210,15 @@ def company_rows(facts: dict, dates) -> list:
             "future_share_growth_6m": future_growth,
             "raised_6m": raised,
         })
-    return rows
+    # A filing with a units mistake (e.g. Dyadic: $17 billion instead of $17 million):
+    # a quarter 20x above both neighbouring quarters is dropped.
+    q = {}
+    for r in rows:
+        q[r["cash_date"]] = r["cash_total_usd"]
+    ds = sorted(q)
+    bad = {ds[i] for i in range(1, len(ds) - 1)
+           if q[ds[i]] > 20 * max(q[ds[i - 1]], q[ds[i + 1]], 1.0)}
+    return [r for r in rows if r["cash_date"] not in bad]
 
 
 # ---------------------------------------------------------------- main
