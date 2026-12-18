@@ -170,7 +170,10 @@ def combine_cash(cash: float, get) -> tuple:
     cash_sti = get("cash_sti")
     if cash_sti > 0:
         # The company reports "cash + short-term investments" itself: use it.
-        total = max(total, cash_sti + noncurrent)
+        # Some companies (e.g. Precigen) put their long-term investments in this
+        # figure too; if it already equals cash + all investments, don't add them twice.
+        if not (noncurrent > 0 and abs(cash_sti - total) <= 0.01 * cash_sti):
+            total = max(total, cash_sti + noncurrent)
     elif current + noncurrent == 0:
         # No current / non-current split at all: the company may only report a TOTAL
         # of its securities (e.g. Relay, Aura, uniQure). We only use such totals here,
