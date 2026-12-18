@@ -140,7 +140,18 @@ def share_rows(facts: dict) -> pd.DataFrame:
     if out is None:
         return pd.DataFrame(columns=["end", "val", "filed", "prio"])
     out["val"] = out["val"].astype(float)
-    return out.sort_values("end")
+    out = out.sort_values(["end", "filed"])
+    # The sources do not count exactly the same thing (the average count also includes
+    # pre-funded warrants). A dip of 5-40% exactly where the source changes is such a
+    # mismatch, not a real fall (e.g. Annexon 130M -> 109M in 2024), so drop that point.
+    first = out.drop_duplicates("end")
+    drop, last_val, last_prio = set(), None, None
+    for end, val, prio in zip(first["end"], first["val"], first["prio"]):
+        if last_val and prio != last_prio and 0.6 <= val / last_val < 0.95:
+            drop.add(end)
+            continue
+        last_val, last_prio = val, prio
+    return out[~out["end"].isin(drop)]
 
 
 def is_split_step(ratio: float) -> bool:

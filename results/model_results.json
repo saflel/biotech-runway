@@ -4,9 +4,9 @@
     "validation": "2022-01-01 to 2022-06-30",
     "test": "2023-01-01 to 2026-03-31",
     "rows": {
-      "train": 14723,
+      "train": 14686,
       "validation": 1538,
-      "test": 8700
+      "test": 8684
     },
     "raise_rate_test": 0.3303
   },
@@ -17,46 +17,46 @@
     },
     "test": {
       "roc_auc": 0.7007,
-      "balanced_accuracy": 0.6456
+      "balanced_accuracy": 0.6459
     }
   },
   "lasso": {
     "chosen_C": 0.1,
     "validation_auc": 0.7021,
     "test": {
-      "roc_auc": 0.7343,
-      "balanced_accuracy": 0.6639
+      "roc_auc": 0.7345,
+      "balanced_accuracy": 0.6635
     }
   },
   "random_forest": {
-    "chosen_depth": 5,
-    "chosen_min_leaf": 20,
-    "validation_auc": 0.7067,
+    "chosen_depth": 8,
+    "chosen_min_leaf": 100,
+    "validation_auc": 0.7068,
     "test": {
-      "roc_auc": 0.7419,
-      "balanced_accuracy": 0.6671
+      "roc_auc": 0.7424,
+      "balanced_accuracy": 0.6713
     }
   },
   "test_auc_by_year": {
     "2023": {
-      "baseline": 0.6644,
-      "lasso": 0.6869,
-      "random_forest": 0.7013
+      "baseline": 0.6642,
+      "lasso": 0.6865,
+      "random_forest": 0.7049
     },
     "2024": {
-      "baseline": 0.7068,
-      "lasso": 0.7413,
-      "random_forest": 0.751
+      "baseline": 0.7073,
+      "lasso": 0.7423,
+      "random_forest": 0.7499
     },
     "2025": {
-      "baseline": 0.7311,
-      "lasso": 0.7704,
-      "random_forest": 0.771
+      "baseline": 0.7314,
+      "lasso": 0.7708,
+      "random_forest": 0.7708
     },
     "2026": {
-      "baseline": 0.7072,
-      "lasso": 0.7512,
-      "random_forest": 0.7538
+      "baseline": 0.7059,
+      "lasso": 0.7494,
+      "random_forest": 0.7547
     }
   }
 }
