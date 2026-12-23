@@ -12,3 +12,6 @@ data/raw/
 # Mac / temporary files
 .DS_Store
 .tmp_x/
+
+# Submission folder (kept on this computer only)
+Leloup_ML_Project/
