@@ -1,5 +1,5 @@
 """
-get_universe.py — Step 3a: which companies go into the historical dataset?
+get_universe.py — Step 3: which companies go into the historical dataset?
 
 The universe is every company the SEC classifies as
   SIC 2834 (pharmaceutical preparations) or SIC 2836 (biological products)

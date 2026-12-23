@@ -1,5 +1,5 @@
 """
-build_history.py — Step 3b: the historical dataset the models learn from.
+build_history.py — Step 4: the historical dataset the models learn from.
 
 For every company in data/universe.csv and every quarter-end since 2015, it
 computes the signals AS THEY WERE KNOWN ON THAT DATE, and the label:

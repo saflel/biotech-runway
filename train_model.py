@@ -1,5 +1,5 @@
 """
-train_model.py — Step 4: train and compare the three models.
+train_model.py — Step 5: train and compare the three models.
 
 Question: will this biotech raise money (shares +10%) in the next 6 months?
 

@@ -1,5 +1,14 @@
+# Python
 __pycache__/
-.venv/
 *.pyc
+.venv/
+
+# Private: the email the SEC asks for (stored as a GitHub secret instead)
 sec_user_agent.txt
+
+# Large SEC download cache (rebuilt automatically)
 data/raw/
+
+# Mac / temporary files
+.DS_Store
+.tmp_x/

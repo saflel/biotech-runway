@@ -1,5 +1,5 @@
 """
-model.py — Step 4: the machine-learning part.
+model.py — Step 2: groups and a simple risk score for the watchlist.
 
 Reads data/runway.csv and adds:
   * cluster      : K-Means groups of companies with similar financial profiles

@@ -1,5 +1,5 @@
 """
-fetch_data.py — Step 2 & 3 of the Biotech Cash Runway Monitor.
+fetch_data.py — Step 1: today's numbers for the watchlist companies.
 
 For every ticker in tickers.csv it:
   1. finds the company's CIK number (the SEC's ID for each company),
